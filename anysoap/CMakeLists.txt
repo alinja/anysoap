@@ -8,7 +8,7 @@ add_library(anysoap STATIC
 )
 
 #target_compile_options(anysoap PRIVATE -g)
-target_compile_options(anysoap PRIVATE -ffast-math -O3 -mavx2 -mprefer-vector-width=512)
+target_compile_options(anysoap PRIVATE -Wall -Wextra -std=c++17 -O3)
 
 target_include_directories(anysoap PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 

@@ -12,11 +12,11 @@ public:
 	HalfbandDecimator();
 	void SetMode(int mode);
 
-	size_t processBlock(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples, size_t& outWriteIndex);
+	size_t processBlock(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples);
 
-	size_t processBlockFir(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples, size_t& outWriteIndex);
-	size_t processBlock7Tap(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples, size_t& outWriteIndex);
-	size_t processBlock15Tap(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples, size_t& outWriteIndex);
+	size_t processBlockFir(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples);
+	size_t processBlock7Tap(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples);
+	size_t processBlock15Tap(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples);
 
 	void reset();
 
@@ -28,6 +28,7 @@ private:
 	std::vector<int16_t> mFilter;
 
 	std::vector<int16_t> mRingBuffer;
+	std::vector<int16_t> mRingBufferq;
 	size_t mBufferMask;
 	size_t mHead;
 

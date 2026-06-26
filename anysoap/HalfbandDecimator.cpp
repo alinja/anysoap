@@ -51,8 +51,6 @@ void HalfbandDecimator::SetMode(int mode)
 		// BW 25%, attn 70dB
 		mFilter = {16384, 10006, 0,  -2370, 0, 674, 0, -122};
 		mMode = 15;
-		//mFilter = {16384};
-		//mMode = 0;
 		//mFilter = {-122, 0, 674, 0,  -2370, 0, 10006, 16384, 10006, 0,  -2370, 0, 674, 0, -122};
 		//mMode = 0;
 		break;
@@ -74,54 +72,51 @@ void HalfbandDecimator::SetMode(int mode)
 		mTaps = 7;
 	}
 	
-	size_t requiredElements = nextPowerOfTwo(mTaps * 2);
+	size_t requiredElements = nextPowerOfTwo(mTaps);
 	mRingBuffer.resize(requiredElements*2, 0);
+	mRingBufferq.resize(requiredElements*2, 0);
 
 	mBufferMask = requiredElements - 1;
 }
 
 
-size_t HalfbandDecimator::processBlock(const std::vector<int16_t>& inputSamples, 
-										  std::vector<int16_t>& outputSamples, 
-										  size_t& outWriteIndex) 
+size_t HalfbandDecimator::processBlock(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples) 
 {
 	switch(mMode) {
 	case 7:
-		return processBlock7Tap(inputSamples, outputSamples, outWriteIndex);
+		return processBlock7Tap(inputSamples, outputSamples);
 	case 15:
-		return processBlock15Tap(inputSamples, outputSamples, outWriteIndex);
+		return processBlock15Tap(inputSamples, outputSamples);
 	default:
-		return processBlockFir(inputSamples, outputSamples, outWriteIndex);
+		return processBlockFir(inputSamples, outputSamples);
 	}
 }
 
-size_t HalfbandDecimator::processBlockFir(const std::vector<int16_t>& inputSamples, 
-										  std::vector<int16_t>& outputSamples, 
-										  size_t& outWriteIndex) 
+size_t HalfbandDecimator::processBlockFir(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples) 
 {
 	size_t numInputPairs = inputSamples.size() >> 1; 
-	size_t initialWriteIndex = outWriteIndex;
+	size_t outWriteIndex = 0;
+	size_t mask = mBufferMask >> 1;
+	const int16_t* const filt = mFilter.data();
 
 	for (size_t i = 0; i < numInputPairs; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sampleI = inputSamples[i << 1];
 		int16_t sampleQ = inputSamples[(i << 1) + 1];
-		mHead = (mHead - 2) & mBufferMask;
+		mHead = (mHead - 1) & mask;
 		mRingBuffer[mHead] = sampleI;
-		mRingBuffer[(mHead + 1)] = sampleQ;
-		mRingBuffer[(mBufferMask+1) + mHead] = sampleI;
-		mRingBuffer[(mBufferMask+1) + (mHead + 1)] = sampleQ;
+		mRingBufferq[mHead] = sampleQ;
+		mRingBuffer[(mask+1) + mHead] = sampleI;
+		mRingBufferq[(mask+1) + mHead] = sampleQ;
 
-		if ((mHead & 0x03) == 0) {
-
+		if ((mHead & 0x01) == 0) {
 			int32_t accI = 0;
 			int32_t accQ = 0;
 			for (size_t t = 0; t < mTaps; ++t) {
-				size_t idxI = (mHead + (t << 1));
-				size_t idxQ = (idxI + 1);
-				int16_t coeff = mFilter[t];
-				accI += static_cast<int32_t>(mRingBuffer[idxI]) * coeff;
-				accQ += static_cast<int32_t>(mRingBuffer[idxQ]) * coeff;
+				int16_t coeff = filt[t];
+				size_t idx = (mHead + t);
+				accI += static_cast<int32_t>(mRingBuffer[idx]) * coeff;
+				accQ += static_cast<int32_t>(mRingBufferq[idx]) * coeff;
 			}
 
 			accI = (accI + (1 << (mOutputShift - 1))) >> mOutputShift;
@@ -133,28 +128,27 @@ size_t HalfbandDecimator::processBlockFir(const std::vector<int16_t>& inputSampl
 		}
 	}
 
-	return (outWriteIndex - initialWriteIndex)/2;
+	return (outWriteIndex)/2;
 }
 
-size_t HalfbandDecimator::processBlock7Tap(const std::vector<int16_t>& inputSamples, 
-										  std::vector<int16_t>& outputSamples, 
-										  size_t& outWriteIndex) 
+size_t HalfbandDecimator::processBlock7Tap(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples) 
 {
 	size_t numInputPairs = inputSamples.size() >> 1; 
-	size_t initialWriteIndex = outWriteIndex;
+	size_t outWriteIndex = 0;
+	size_t mask = mBufferMask >> 1;
 	const int16_t* const filt = mFilter.data();
 
 	for (size_t i = 0; i < numInputPairs; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sampleI = inputSamples[i << 1];
 		int16_t sampleQ = inputSamples[(i << 1) + 1];
-		mHead = (mHead - 2) & mBufferMask;
-		mRingBuffer[mHead] = sampleI;
-		mRingBuffer[(mHead + 1)] = sampleQ;
-		mRingBuffer[(mBufferMask+1) + mHead] = sampleI;
-		mRingBuffer[(mBufferMask+1) + (mHead + 1)] = sampleQ;
+		mHead = (mHead - 1) & mask;
+		mRingBuffer [mHead] = sampleI;
+		mRingBufferq[mHead] = sampleQ;
+		mRingBuffer [(mask+1) + mHead] = sampleI;
+		mRingBufferq[(mask+1) + mHead] = sampleQ;
 
-		if ((mHead & 0x03) == 0) {
+		if ((mHead & 0x01) == 0) {
 			int32_t accI = 0;
 			int32_t accQ = 0;
 			
@@ -162,64 +156,40 @@ size_t HalfbandDecimator::processBlock7Tap(const std::vector<int16_t>& inputSamp
 			int32_t sI = 0;
 			int32_t sQ = 0;
 
-			sI = mRingBuffer[(mHead + (0  << 1)  )];
-			sQ = mRingBuffer[(mHead + (0  << 1)+1)];
-			sI +=  mRingBuffer[(mHead + (6 << 1)  )];
-			sQ +=  mRingBuffer[(mHead + (6 << 1)+1)];
-			accI += static_cast<int32_t>(sI) * filt[3];
-			accQ += static_cast<int32_t>(sQ) * filt[3];
-			sI = mRingBuffer[(mHead + (2 << 1)  )];
-			sQ = mRingBuffer[(mHead + (2 << 1)+1)];
-			sI +=  mRingBuffer[(mHead + (4 << 1)  )];
-			sQ +=  mRingBuffer[(mHead + (4 << 1)+1)];
-			accI += static_cast<int32_t>(sI) * filt[1];
-			accQ += static_cast<int32_t>(sQ) * filt[1];
-			sI =  mRingBuffer[(mHead + (3 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (3 << 1)+1)];
+			sI =  mRingBuffer [(mHead + 3)];
+			sQ =  mRingBufferq[(mHead + 3)];
 			accI += static_cast<int32_t>(sI) * filt[0];
 			accQ += static_cast<int32_t>(sQ) * filt[0];
-
-			/*sI = mRingBuffer[(mHead + (0  << 1)  )];
-			sQ = mRingBuffer[(mHead + (0  << 1)+1)];
+			sI =  mRingBuffer [(mHead + 2)];
+			sQ =  mRingBufferq[(mHead + 2)];
+			sI += mRingBuffer [(mHead + 4)];
+			sQ += mRingBufferq[(mHead + 4)];
+			accI += static_cast<int32_t>(sI) * filt[1];
+			accQ += static_cast<int32_t>(sQ) * filt[1];
+			sI =  mRingBuffer [(mHead + 6)];
+			sQ =  mRingBufferq[(mHead + 6)];
+			sI += mRingBuffer [(mHead + 0)];
+			sQ += mRingBufferq[(mHead + 0)];
 			accI += static_cast<int32_t>(sI) * filt[3];
 			accQ += static_cast<int32_t>(sQ) * filt[3];
-			sI = mRingBuffer[(mHead + (2 << 1)  )];
-			sQ = mRingBuffer[(mHead + (2 << 1)+1)];
-			accI += static_cast<int32_t>(sI) * filt[1];
-			accQ += static_cast<int32_t>(sQ) * filt[1];
-			sI =  mRingBuffer[(mHead + (3 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (3 << 1)+1)];
-			//accI += static_cast<int32_t>(sI) * filt[0];
-			//accQ += static_cast<int32_t>(sQ) * filt[0];
-			accI += static_cast<int32_t>(sI) << 14;
-			accQ += static_cast<int32_t>(sQ) << 14;
-			sI =  mRingBuffer[(mHead + (4 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (4 << 1)+1)];
-			accI += static_cast<int32_t>(sI) * filt[1];
-			accQ += static_cast<int32_t>(sQ) * filt[1];
-			sI =  mRingBuffer[(mHead + (6 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (6 << 1)+1)];
-			accI += static_cast<int32_t>(sI) * filt[3];
-			accQ += static_cast<int32_t>(sQ) * filt[3];*/
 
 			accI = (accI + (1 << (mOutputShift - 1))) >> mOutputShift;
 			accQ = (accQ + (1 << (mOutputShift - 1))) >> mOutputShift;
 
-			outputSamples[outWriteIndex]     = (accI);
-			outputSamples[outWriteIndex + 1] = (accQ);
-			outWriteIndex += 2;
+			outputSamples[outWriteIndex*2]     = (accI);
+			outputSamples[outWriteIndex*2 + 1] = (accQ);
+			outWriteIndex += 1;
 		}
 	}
 
-	return (outWriteIndex - initialWriteIndex)/2;
+	return outWriteIndex;
 }
 
-size_t HalfbandDecimator::processBlock15Tap(const std::vector<int16_t>& inputSamples, 
-										  std::vector<int16_t>& outputSamples, 
-										  size_t& outWriteIndex) 
+size_t HalfbandDecimator::processBlock15Tap(const std::vector<int16_t>& inputSamples, std::vector<int16_t>& outputSamples) 
 {
 	size_t numInputPairs = inputSamples.size() >> 1; 
-	size_t initialWriteIndex = outWriteIndex;
+	size_t outWriteIndex = 0;
+	size_t mask = mBufferMask >> 1;
 
 	const int16_t* const filt = mFilter.data();
 
@@ -227,58 +197,58 @@ size_t HalfbandDecimator::processBlock15Tap(const std::vector<int16_t>& inputSam
 		//Double ring buffer for maskless data access
 		int16_t sampleI = inputSamples[i << 1];
 		int16_t sampleQ = inputSamples[(i << 1) + 1];
-		mHead = (mHead - 2) & mBufferMask;
-		mRingBuffer[mHead] = sampleI;
-		mRingBuffer[(mHead + 1)] = sampleQ;
-		mRingBuffer[(mBufferMask+1) + mHead] = sampleI;
-		mRingBuffer[(mBufferMask+1) + (mHead + 1)] = sampleQ;
+		mHead = (mHead - 1) & mask;
+		mRingBuffer [mHead] = sampleI;
+		mRingBufferq[mHead] = sampleQ;
+		mRingBuffer [(mask+1) + mHead] = sampleI;
+		mRingBufferq[(mask+1) + mHead] = sampleQ;
 
-		if ((mHead & 0x03) == 0) {
+		if ((mHead & 0x01) == 0) {
 			int32_t accI = 0;
 			int32_t accQ = 0;
 
 			//15tap=5mul
 			int32_t sI = 0;
 			int32_t sQ = 0;
-			sI =  mRingBuffer[(mHead + (7 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (7 << 1)+1)];
+			sI =  mRingBuffer [(mHead + 7)];
+			sQ =  mRingBufferq[(mHead + 7)];
 			accI += static_cast<int32_t>(sI) * filt[0];
 			accQ += static_cast<int32_t>(sQ) * filt[0];
-			sI =  mRingBuffer[(mHead + (8 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (8 << 1)+1)];
-			sI += mRingBuffer[(mHead + (6 << 1)  )];
-			sQ += mRingBuffer[(mHead + (6 << 1)+1)];
+			sI =  mRingBuffer [(mHead + 8)];
+			sQ =  mRingBufferq[(mHead + 8)];
+			sI += mRingBuffer [(mHead + 6)];
+			sQ += mRingBufferq[(mHead + 6)];
 			accI += static_cast<int32_t>(sI) * filt[1];
 			accQ += static_cast<int32_t>(sQ) * filt[1];
-			sI =  mRingBuffer[(mHead + (10 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (10 << 1)+1)];
-			sI += mRingBuffer[(mHead + (4  << 1)  )];
-			sQ += mRingBuffer[(mHead + (4  << 1)+1)];
+			sI =  mRingBuffer [(mHead + 10)];
+			sQ =  mRingBufferq[(mHead + 10)];
+			sI += mRingBuffer [(mHead + 4)];
+			sQ += mRingBufferq[(mHead + 4)];
 			accI += static_cast<int32_t>(sI) * filt[3];
 			accQ += static_cast<int32_t>(sQ) * filt[3];
-			sI =  mRingBuffer[(mHead + (12 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (12 << 1)+1)];
-			sI += mRingBuffer[(mHead + (2  << 1)  )];
-			sQ += mRingBuffer[(mHead + (2  << 1)+1)];
+			sI =  mRingBuffer [(mHead + 12)];
+			sQ =  mRingBufferq[(mHead + 12)];
+			sI += mRingBuffer [(mHead + 2)];
+			sQ += mRingBufferq[(mHead + 2)];
 			accI += static_cast<int32_t>(sI) * filt[5];
 			accQ += static_cast<int32_t>(sQ) * filt[5];
-			sI =  mRingBuffer[(mHead + (14 << 1)  )];
-			sQ =  mRingBuffer[(mHead + (14 << 1)+1)];
-			sI += mRingBuffer[(mHead + (0  << 1)  )];
-			sQ += mRingBuffer[(mHead + (0  << 1)+1)];
+			sI =  mRingBuffer [(mHead + 14)];
+			sQ =  mRingBufferq[(mHead + 14)];
+			sI += mRingBuffer [(mHead + 0)];
+			sQ += mRingBufferq[(mHead + 0)];
 			accI += static_cast<int32_t>(sI) * filt[7];
 			accQ += static_cast<int32_t>(sQ) * filt[7];
 
 			accI = (accI + (1 << (mOutputShift - 1))) >> mOutputShift;
 			accQ = (accQ + (1 << (mOutputShift - 1))) >> mOutputShift;
 
-			outputSamples[outWriteIndex]     = (accI);
-			outputSamples[outWriteIndex + 1] = (accQ);
-			outWriteIndex += 2;
+			outputSamples[outWriteIndex*2]     = (accI);
+			outputSamples[outWriteIndex*2 + 1] = (accQ);
+			outWriteIndex += 1;
 		}
 	}
 
-	return (outWriteIndex - initialWriteIndex)/2;
+	return outWriteIndex;
 }
 
 void HalfbandDecimator::reset() {

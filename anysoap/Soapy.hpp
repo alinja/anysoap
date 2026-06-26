@@ -24,19 +24,27 @@ private:
 
 class Soapy {
 public:
-	Soapy();
+	Soapy(std::string devicestr = "");
 	~Soapy();
 
-	int AutoOpen();
+	int OpenDeviceStr(std::string devicestr = "");
+	int AutoOpen(std::string driver = "");
 	//int SetOpenedDevice(SoapySDR::Device* sdr);
 	
-	int AutoConfigRx();
 	//std::mutex& GetMutex();
 	//SoapySDR::Device* GetDevice();
-	LockedAccess Sdr() { return LockedAccess(_mtx, *_sdr); }
+	LockedAccess Locked() { 
+		if(!_sdr) {
+			throw std::runtime_error("SDR not set up");
+		}
+		return LockedAccess(_mtx, *_sdr);
+	}
 	
+	int SetupRx();
 	int StartRx();
 	int ReadRxBlocking(int16_t* d, int n, int timeout_us);
+	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us);
+	int RelRxBuffer(size_t handle);
 	int StopRx();
 
 	int AutoClose();
@@ -45,6 +53,7 @@ public:
 private:
 
 	std::mutex _mtx;
+	std::mutex _mtxRx;
 	
 	SoapySDR::Device *_sdr;
 	SoapySDR::Stream *_rxStream;

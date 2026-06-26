@@ -52,8 +52,8 @@ static void fft_print(int16_t* d, int n)
 	fftw_complex* out = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
 
 	for (int i = 0; i < n; ++i) {
-		in[i][0] = d[i*2] / 32000.0;
-		in[i][1] = d[i*2+1] / 32000.0;
+		in[i][0] = d[i*2];
+		in[i][1] = d[i*2+1];
 	}
 
 	fftw_plan p_forward = fftw_plan_dft_1d(n, in, out, FFTW_FORWARD, FFTW_MEASURE);
@@ -63,20 +63,35 @@ static void fft_print(int16_t* d, int n)
 	for (int i = 0; i < n; i+=binsize) {
 		float ampl2 = 0;
 		for(int j=0; j<binsize; j++) {
-			ampl2 += out[i][0]*out[i][0] + out[i][1]*out[i][1];
+			int k = (i+n/2)%n + j;
+			ampl2 += out[k][0]*out[k][0] + out[k][1]*out[k][1];
 		}
-		float dbfs = 10*log10(ampl2);
-		int bar = (40+dbfs)/1;
-		if( dbfs < -100) dbfs=-100;
-		//std::cout << i << ": [" << out[i][0] << ", " << out[i][1] << "i]\n";
+		ampl2 /= binsize;
+		float rms = sqrt(ampl2/n);
+		float dbfsb = 20*log10(rms/(0x7fff));
+		int bar = (80+dbfsb)/1;
+		if( dbfsb < -100) dbfsb = -100;
 		//std::cout << i << ": " << ampl2 << "\n";
-		//std::cout << i << ": " << dbfs << "\n";
+		//std::cout << i << ": " << dbfsb << "\n";
 		std::cout << i << ": " ;
 		for(int j=0; j<bar; j++) {
-			std::cout << "*";
+			if (j%10==9)
+				std::cout << "|";
+			else
+				std::cout << "*";
 		}
 		std::cout << "\n";
 	}
+
+	float sum = 0;
+	for(int i=0; i<n; i++) {
+		float ampl2 = out[i][0]*out[i][0] + out[i][1]*out[i][1];
+		sum += ampl2/n;
+	}
+	float rms = sqrt(sum/n);
+	float dbfs = 20*log10(rms/(0x7fff));
+	std::cout << "FFTRms: " << rms << "\t" << dbfs << " dBfs" << std::endl;
+
 
 }
 static void sum_print(int16_t* d, int n)
@@ -111,17 +126,19 @@ void TestRxHandler::ReceiverCallbackFn(int16_t* d, int n)
 	
 	//std::cout << "Main Read " << n << " samples." << std::endl;
 	sample_ctr += n;
-	if(print_ctr++%64 == 0) {
+	if(print_ctr++%4 == 0) {
 
 		
 		auto now = std::chrono::steady_clock::now();
 		auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time).count();
-		if(elapsed_ms > 500) {
-			fft_print(d, 512);
+		if(elapsed_ms > 200) {
 			
-			sum_print(d, 512);
+			if(n>=512) {
+				fft_print(d, 512);
+			}
+			sum_print(d, n);
 			
-			std::cout << "===== " << elapsed_ms << " fs: " << (sample_ctr*0.001/elapsed_ms) << " MSPS" << std::endl;
+			std::cout << "===== N=" << n << " " << elapsed_ms << "ms fs: " << (sample_ctr*0.001/elapsed_ms) << " MSPS" << std::endl;
 			//read with f=dlmread('capt.txt'); freqz(f/2^15); stem(f)
 			save_iq_int16_to_octave("capt.txt", d, n);
 
@@ -133,31 +150,40 @@ void TestRxHandler::ReceiverCallbackFn(int16_t* d, int n)
 
 int main(int argc, char *argv[])
 {
-	anysoap::Soapy soapy = anysoap::Soapy();
-	soapy.AutoOpen();
+	try {
+		// TestRxHandler does all the work with received samples while main thread sleeps
+		TestRxHandler rxCallBack = TestRxHandler();
 
-	//soapy.AutoConfigRx();
-	//Config thru locked access
-	soapy.Sdr()->setSampleRate(SOAPY_SDR_RX, 0, 2.0e6);
-	soapy.Sdr()->setBandwidth(SOAPY_SDR_RX, 0, 2.0e6);
-	soapy.Sdr()->setFrequency(SOAPY_SDR_RX, 0, 92.6e6);
-	soapy.Sdr()->setGain(SOAPY_SDR_RX, 0, 50.0);
+		// Soapy object wraps the device, handling locking and stuff
+		anysoap::Soapy sdr = anysoap::Soapy(" ");
+		//anysoap::Soapy sdr = anysoap::Soapy("driver=rtlsdr");
 
-	//TestRxHandler does all the work with received samples while main thread sleeps
-	TestRxHandler rxhnd = TestRxHandler();
-	anysoap::RxThread rx = anysoap::RxThread();
-	//rx.SetDecimation(0x28300000, anysoap::BY4_BW1_8);
-	rx.SetDecimation(0x50000000, anysoap::BY2_BW1_4);
-	//rx.SetDecimation(0x50000000, anysoap::BY2_BW1_8_60DB);
-	//rx.SetDecimation(0xa0000000, anysoap::BY1_NONE);
-	//rx.SetDecimation(0xa0000000, anysoap::BY4_BW1_8);
-	rx.Start(&soapy, &rxhnd);
+		//Config thru locked access
+		sdr.Locked()->setFrequency(SOAPY_SDR_RX, 0, 92.6e6);
+		sdr.Locked()->setSampleRate(SOAPY_SDR_RX, 0, 2.0e6);
+		sdr.Locked()->setBandwidth(SOAPY_SDR_RX, 0, 2.0e6);
+		sdr.Locked()->setGain(SOAPY_SDR_RX, 0,60.0);
 
-	//std::this_thread::sleep_for(std::chrono::milliseconds(3000));
-	getchar();
-	
-	rx.Stop();
-	soapy.AutoClose();
+		// Rxthread organizes the sample processing in RX direction
+		anysoap::RxThread rx = anysoap::RxThread();
+		rx.SetDecimation(0x28000000, anysoap::BY4_BW1_8);
+		//rx.SetDecimation(0x50000000, anysoap::BY2_BW1_8_60DB);
+		//rx.SetDecimation(0xa0000000);
+		//rx.SetDecimation(0x10000000*2.0/4/.288, anysoap::BY4_BW1_8);
+
+		sdr.SetupRx();
+		rx.Start(&sdr, &rxCallBack);
+
+		// Wait for keypress and stop data flow
+		//std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+		getchar();
+		
+		rx.Stop();
+		sdr.AutoClose();
+	}
+	catch (const std::exception &ex) {
+		std::cerr << "Exception: " << ex.what() << std::endl;
+	}
 	
 	std::cout << "Done!" << std::endl;
 	

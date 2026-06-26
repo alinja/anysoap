@@ -16,6 +16,7 @@ add_executable(anysoap_app
 	main.cpp
 )
 
-target_include_directories(anysoap_app PRIVATE ${SOAPYSDR_INCLUDE_DIRS})
 
 target_link_libraries(anysoap_app PRIVATE anysoap ${SOAPYSDR_LIBRARIES} PkgConfig::FFTW3)
+
+target_include_directories(anysoap_app PRIVATE ${SOAPYSDR_INCLUDE_DIRS})

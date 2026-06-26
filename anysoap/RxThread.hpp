@@ -31,18 +31,22 @@ public:
 	RxThread();
 	~RxThread();
 
-	void SetDecimation(uint32_t decimationRatio_q28, halfbandMode hbMode);
+	void SetDecimation(uint32_t decimationRatio_q28, halfbandMode hbMode = BY1_NONE);
+	void TuneDecimation(uint32_t decimationRatio_q28);
 	void Start(Soapy *soapy, RxCallbackIf* cb);
 	void Stop();
 
 private:
 	void workerFunction();
 
+	std::mutex _mtx;
 	std::thread _worker;
 	std::atomic<bool> _stop_flag;
 	Soapy* _soapy;
 	uint32_t _decimationRatio_q28;
 	int _hbDecimateStages;
+	int _readBlockSize;
+	int _readTimeOut;
 	//HalfbandDecimatorD<float> *_decH0;
 	HalfbandDecimator* _decH0;
 	HalfbandDecimator* _decH1;
