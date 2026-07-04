@@ -19,7 +19,7 @@ Soapy::Soapy(std::string devicestr)
 
 Soapy::~Soapy() 
 {
-	AutoClose();
+	CloseAll();
 }
 
 int Soapy::OpenDeviceStr(std::string devicestr)
@@ -71,9 +71,6 @@ int Soapy::AutoOpen(std::string driver)
 	}
 	// Use the first device
 	SoapySDR::Kwargs args = results[choose];
-	args["reset"] = "1";
-	//args["rxBufferLength"] = "65536";
-	//args["oversample"] = "1";
 	SoapySDR::Device *sdr = SoapySDR::Device::make(args);
 	if (!sdr) {
 		throw std::runtime_error("Cannot open device");
@@ -132,6 +129,38 @@ int Soapy::StartRx()
 	return 1;
 }
 
+static void test_signal(int16_t* d, int n)
+{
+	const bool test_sin = 1;
+	if(test_sin) {
+		static int sctr = 0;
+		static double phase = 0;
+		double f_per_fs = 0;
+		for(int i=0; i<n; i++) {
+			f_per_fs = 0.00107+0.00000002*sctr;
+			f_per_fs = 0.497;
+			d[i*2+0] = 20000 * cos(phase);
+			d[i*2+1] = 20000 * sin(phase);
+			phase += 2*M_PI*f_per_fs;
+			sctr++;
+		}
+		if(f_per_fs>1.0) {
+			sctr=0;
+			std::cout << "*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n*\n" << std::endl;
+			std::cout << "f_per_fs=" << f_per_fs << std::endl;
+		}
+	}
+	const bool test_imp = 0;
+	if(test_imp) {
+		for(int i=0; i<n; i++) {
+			d[i*2+0] = 0;
+			d[i*2+1] = 0;
+		}
+		d[0] = 30000;
+		d[1] = 30000;
+	}
+}
+
 //Waits for n samples to arrive or less when timeout. Data appears if 128K chunks with rtlsdr and hackrf. Limesdr < 4K 
 int Soapy::ReadRxBlocking(int16_t* d, int n, int timeout_us)
 {
@@ -156,6 +185,8 @@ int Soapy::ReadRxBlocking(int16_t* d, int n, int timeout_us)
 			//std::cout << "Read " << ret << " samples." << std::endl;
 		}
 	}
+
+	//test_signal(d, n);
 	return ret;
 }
 
@@ -194,32 +225,37 @@ int Soapy::RelRxBuffer(size_t handle)
 	return 0;
 }
 
-int Soapy::StopRx()
+void Soapy::StopRx()
 {
 	std::lock_guard<std::mutex> lock(_mtxRx);
 
 	_sdr->deactivateStream(_rxStream);
-
-	return 1;
 }
 
-int Soapy::AutoClose()
+void Soapy::CloseRx()
 {
-	//TODO
-	//StopRx();
 	
-	std::lock_guard<std::mutex> lock(_mtx);
+	std::lock_guard<std::mutex> lock(_mtxRx);
 
 	if(_rxStream) {
 		_sdr->closeStream(_rxStream);
 		_rxStream = 0;
 	}
+}
+
+void Soapy::CloseAll()
+{
+	//TODO
+	//StopRx();
+	
+	CloseRx();
+	
+	std::lock_guard<std::mutex> lock(_mtx);
+
 	if(_sdr) {
 		SoapySDR::Device::unmake(_sdr);
 		_sdr = 0;
 	}
-	return 1;
-
 }
 
 }

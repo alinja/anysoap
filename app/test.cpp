@@ -126,7 +126,7 @@ void TestRxHandler::ReceiverCallbackFn(int16_t* d, int n)
 	
 	//std::cout << "Main Read " << n << " samples." << std::endl;
 	sample_ctr += n;
-	if(print_ctr++%4 == 0) {
+	if(print_ctr++%16 == 0) {
 
 		
 		auto now = std::chrono::steady_clock::now();
@@ -158,7 +158,7 @@ int main(int argc, char *argv[])
 		anysoap::Soapy sdr = anysoap::Soapy(" ");
 		//anysoap::Soapy sdr = anysoap::Soapy("driver=rtlsdr");
 
-		//Config thru locked access
+		//Configure thru locked access
 		sdr.Locked()->setFrequency(SOAPY_SDR_RX, 0, 92.6e6);
 		sdr.Locked()->setSampleRate(SOAPY_SDR_RX, 0, 2.0e6);
 		sdr.Locked()->setBandwidth(SOAPY_SDR_RX, 0, 2.0e6);
@@ -166,20 +166,21 @@ int main(int argc, char *argv[])
 
 		// Rxthread organizes the sample processing in RX direction
 		anysoap::RxThread rx = anysoap::RxThread();
-		rx.SetDecimation(0x28000000, anysoap::BY4_BW1_8);
-		//rx.SetDecimation(0x50000000, anysoap::BY2_BW1_8_60DB);
-		//rx.SetDecimation(0xa0000000);
-		//rx.SetDecimation(0x10000000*2.0/4/.288, anysoap::BY4_BW1_8);
-
+		rx.SetDecimation(2.0/0.2); //default INPUT_BW_DIV_16
+		//rx.SetDecimationHb(8, anysoap::INPUT_BW_DIV_16); rx.SetDecimationPoly(0x14070000);
+		//rx.SetDecimationHb(4, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0x28700000);
+		//rx.SetDecimationHb(2, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0x50300000);
+		//rx.SetDecimationHb(1, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0xa0700000);
+		
 		sdr.SetupRx();
 		rx.Start(&sdr, &rxCallBack);
 
 		// Wait for keypress and stop data flow
 		//std::this_thread::sleep_for(std::chrono::milliseconds(3000));
 		getchar();
-		
+	
 		rx.Stop();
-		sdr.AutoClose();
+		sdr.CloseAll();
 	}
 	catch (const std::exception &ex) {
 		std::cerr << "Exception: " << ex.what() << std::endl;

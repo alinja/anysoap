@@ -16,22 +16,33 @@ public:
 	virtual void ReceiverCallbackFn(int16_t* d, int n) = 0;
 };
 
-typedef enum {
+/*typedef enum {
 	BY1_NONE,	
 	BY2_BW1_4, // Decimate by 2, usable BW 1/4 of input nyquist, 70dB alias attn
 	BY2_BW1_8,
 	BY4_BW1_8,
 	BY2_BW1_8_60DB,
 	BY2_BW1_4_80DB,
-	BY2_BW1_8_80DB
+	BY2_BW1_8_80DB,
+	BY2_BW1_16_45DB
 } halfbandMode;
+*/
+typedef enum {
+	INPUT_BW_DIV_4,
+	INPUT_BW_DIV_8,
+	INPUT_BW_DIV_16,
+	INPUT_BW_DIV_32,
+	INPUT_BW_DIV_64
+} inputBandwidth;
 
 class RxThread {
 public:
 	RxThread();
 	~RxThread();
 
-	void SetDecimation(uint32_t decimationRatio_q28, halfbandMode hbMode = BY1_NONE);
+	void SetDecimationHb(int ratio, inputBandwidth bw);
+	void SetDecimationPoly(uint32_t decimationRatio_q28);
+	uint32_t SetDecimation(double ratio, inputBandwidth bw=INPUT_BW_DIV_16);
 	void TuneDecimation(uint32_t decimationRatio_q28);
 	void Start(Soapy *soapy, RxCallbackIf* cb);
 	void Stop();
@@ -47,10 +58,16 @@ private:
 	int _hbDecimateStages;
 	int _readBlockSize;
 	int _readTimeOut;
-	//HalfbandDecimatorD<float> *_decH0;
-	HalfbandDecimator* _decH0;
+	
+	int16_t* _dec_buffer1;
+	int16_t* _dec_buffer0;
+
+	HalfbandDecimator* _decH3;
+	HalfbandDecimator* _decH2;
 	HalfbandDecimator* _decH1;
-	PolyDecimator* _dec;
+	HalfbandDecimator* _decH0;
+	PolyDecimator* _dec_poly1;
+	PolyDecimator* _dec_poly0;
 	RxCallbackIf* _cb;
 };
 

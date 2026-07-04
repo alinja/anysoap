@@ -31,8 +31,6 @@ public:
 	int AutoOpen(std::string driver = "");
 	//int SetOpenedDevice(SoapySDR::Device* sdr);
 	
-	//std::mutex& GetMutex();
-	//SoapySDR::Device* GetDevice();
 	LockedAccess Locked() { 
 		if(!_sdr) {
 			throw std::runtime_error("SDR not set up");
@@ -45,9 +43,10 @@ public:
 	int ReadRxBlocking(int16_t* d, int n, int timeout_us);
 	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us);
 	int RelRxBuffer(size_t handle);
-	int StopRx();
+	void StopRx();
+	void CloseRx();
 
-	int AutoClose();
+	void CloseAll();
 
 
 private:
