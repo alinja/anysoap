@@ -6,7 +6,21 @@
 #include "Soapy.hpp"
 #include "PolyDecimator.hpp"
 #include "HalfbandDecimator.hpp"
-//#include "HalfbandDecimatorD.hpp"
+#include "IqCompensator.hpp"
+#include "IqModulator.hpp"
+
+//
+// Organizes the RX processing pipeline 
+//
+// * Uses anysoap::Soapy object as an interface to a device.
+// * Calls anysoap::RxCallbackIf object from the RX thread when data is ready. 
+// * Is thread-safe using locking, and callback is called outside the lock.
+//
+// Processing available:
+// * DC compensation
+// * IQ demodulation
+// * Polyphase decimation with Halfband pre-filters
+//
 
 namespace anysoap {
 
@@ -16,17 +30,6 @@ public:
 	virtual void ReceiverCallbackFn(int16_t* d, int n) = 0;
 };
 
-/*typedef enum {
-	BY1_NONE,	
-	BY2_BW1_4, // Decimate by 2, usable BW 1/4 of input nyquist, 70dB alias attn
-	BY2_BW1_8,
-	BY4_BW1_8,
-	BY2_BW1_8_60DB,
-	BY2_BW1_4_80DB,
-	BY2_BW1_8_80DB,
-	BY2_BW1_16_45DB
-} halfbandMode;
-*/
 typedef enum {
 	INPUT_BW_DIV_4,
 	INPUT_BW_DIV_8,
@@ -40,6 +43,8 @@ public:
 	RxThread();
 	~RxThread();
 
+	void SetCompensator(bool dc = true);
+	void SetModulation(double freq_normalized);
 	void SetDecimationHb(int ratio, inputBandwidth bw);
 	void SetDecimationPoly(uint32_t decimationRatio_q28);
 	uint32_t SetDecimation(double ratio, inputBandwidth bw=INPUT_BW_DIV_16);
@@ -62,6 +67,8 @@ private:
 	int16_t* _dec_buffer1;
 	int16_t* _dec_buffer0;
 
+	IqModulator* _iq_mod;
+	IqCompensator* _comp;
 	HalfbandDecimator* _decH3;
 	HalfbandDecimator* _decH2;
 	HalfbandDecimator* _decH1;

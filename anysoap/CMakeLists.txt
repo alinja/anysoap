@@ -5,6 +5,8 @@ add_library(anysoap STATIC
 	HalfbandDecimator.cpp
 #	HalfbandDecimatorD.cpp
 	PolyDecimator.cpp
+	IqCompensator.cpp
+	IqModulator.cpp
 )
 
 #target_compile_options(anysoap PRIVATE -g)

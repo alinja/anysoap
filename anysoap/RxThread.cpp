@@ -15,6 +15,9 @@ RxThread::RxThread() :
 	_decH0 = 0;
 	_dec_poly0 = 0;
 	_dec_poly1 = 0;
+	_comp = 0;
+	_iq_mod = 0;
+
 	_hbDecimateStages = 0;
 	_readBlockSize = 1024*16;
 	_readTimeOut = 100000;
@@ -30,7 +33,34 @@ RxThread::~RxThread()
 	delete _dec_buffer1;
 }
 
+void RxThread::SetCompensator(bool dc)
+{
+	std::lock_guard<std::mutex> lock(_mtx);
+
+	if(_comp) {
+		delete _comp;
+		_comp = 0;
+	}
+
+	if(dc) {
+		_comp = new IqCompensator;
+	}
+}
+
 //TODO set iq translate
+void RxThread::SetModulation(double freq_normalized)
+{
+	std::lock_guard<std::mutex> lock(_mtx);
+
+	if(_iq_mod) {
+		delete _iq_mod;
+		_iq_mod = 0;
+	}
+
+	_iq_mod = new IqModulator(freq_normalized);
+}
+
+
 //for 8-16 poly: BY2_16  BY4_32 BY8_64
 //for 4-16 poly: BY2_8   BY4_16 BY8_32 BY16_64
 //for 2-16 poly: BY2_4   BY4_8  BY8_16 BY16_32
@@ -194,6 +224,8 @@ uint32_t RxThread::SetDecimation(double ratio, inputBandwidth bw )
 	SetDecimationHb(hb_ratio, bw);
 	SetDecimationPoly(decimationRatio_q28);
 	
+	//std::cout << "RxThread::SetDecimation() hb_ratio = " << hb_ratio << " decimationRatio_q28 = " << (double)decimationRatio_q28/0x10000000 << std::endl;
+
 	return decimationRatio_q28;
 }
 
@@ -215,6 +247,10 @@ void RxThread::Start(Soapy *soapy, RxCallbackIf* cb)
 	_soapy = soapy;
 	_cb = cb;
 	_worker = std::thread(&RxThread::workerFunction, this);
+
+	pthread_t handle = _worker.native_handle();
+	const char* threadName = "anysoap_rx";
+	pthread_setname_np(handle, threadName);
 }
 
 void RxThread::Stop()
@@ -253,6 +289,14 @@ void RxThread::Stop()
 		delete _dec_poly0;
 		_dec_poly0 = 0;
 	}
+	if(_iq_mod) {
+		delete _iq_mod;
+		_iq_mod = 0;
+	}
+	if(_comp) {
+		delete _comp;
+		_comp = 0;
+	}
 	_soapy = 0;
 	_cb = 0;
 }
@@ -280,85 +324,76 @@ void RxThread::workerFunction()
 {
 	const int blocking = 1; //zero copy helps <10% on harckrf, rtlsdr
 	size_t handle;
+	int16_t* bufs[2] = {_dec_buffer0, _dec_buffer1};
+	int buf_idx_from = 0;
+	int buf_idx = 1;
+	size_t buf_len;
 
 	_soapy->StartRx();
 	
 	while (!_stop_flag) {
 		int ret;
 		if(blocking) {
-			ret = _soapy->ReadRxBlocking(_dec_buffer0, _readBlockSize, _readTimeOut);
+			ret = _soapy->ReadRxBlocking(bufs[buf_idx], _readBlockSize, _readTimeOut);
 		} else {
 			int8_t* buf8;
 			ret = _soapy->AcqRxBuffer((int16_t**)&buf8, &handle, _readTimeOut);
 			for(int i=0; i<ret; i++) {
-				_dec_buffer0[i*2+0] = (int8_t)(buf8[i*2+0] ^ 0x80) << 8;
-				_dec_buffer0[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
+				_dec_buffer1[i*2+0] = (int8_t)(buf8[i*2+0] ^ 0x80) << 8;
+				_dec_buffer1[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
 			}
 		}
 		if( ret < 0 ) {
 			continue;
 		}
-		int n = ret;
+		buf_len = ret;
 
-		//int16_t* poly_buffer_p;
-		int poly_buffer_idx;
-		size_t poly_buffer_len;
-		
 		std::unique_lock<std::mutex> lock(_mtx);
+
+		if(_comp) {
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _comp->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+		}
+
+		if(_iq_mod) {
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _iq_mod->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+		}
 
 		switch(_hbDecimateStages) {
 		case 3:
-			poly_buffer_len = _decH0->processBlock(_dec_buffer0, n, _dec_buffer1);
-			poly_buffer_len = _decH1->processBlock(_dec_buffer1, poly_buffer_len, _dec_buffer0);
-			poly_buffer_len = _decH2->processBlock(_dec_buffer0, poly_buffer_len, _dec_buffer1);
-			//poly_buffer_p = _dec_buffer1;
-			poly_buffer_idx = 1;
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH2->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			break;
 		case 2:
-			poly_buffer_len = _decH0->processBlock(_dec_buffer0, n, _dec_buffer1);
-			poly_buffer_len = _decH1->processBlock(_dec_buffer1, poly_buffer_len, _dec_buffer0);
-			//poly_buffer_p = _dec_buffer0;
-			poly_buffer_idx = 0;
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			break;
 		case 1:
-			poly_buffer_len = _decH0->processBlock(_dec_buffer0, n, _dec_buffer1);
-			//poly_buffer_p = _dec_buffer1;
-			poly_buffer_idx = 1;
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			break;
 		default:
-			poly_buffer_len = n;
-			//poly_buffer_p = _dec_buffer0;
-			poly_buffer_idx = 0;
 			if(_dec_poly1) {
-				poly_buffer_len = _dec_poly1->processBlock(_dec_buffer0, n, _dec_buffer1);
-				//poly_buffer_p = _dec_buffer1;
-				poly_buffer_idx = 1;
+				buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+				buf_len = _dec_poly1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			}
 		}
 
-		int16_t* out_buffer_p;
-		size_t out_buffer_len;
-		if(poly_buffer_idx == 0) {
-			if(_dec_poly0) {
-				out_buffer_len = _dec_poly0->processBlock(_dec_buffer0, poly_buffer_len, _dec_buffer1);
-				out_buffer_p = _dec_buffer1;
-			} else {
-				out_buffer_len = poly_buffer_len;
-				out_buffer_p = _dec_buffer0;
-			}
-		} else {
-			if(_dec_poly0) {
-				out_buffer_len = _dec_poly0->processBlock(_dec_buffer1, poly_buffer_len, _dec_buffer0);
-				out_buffer_p = _dec_buffer0;
-			} else {
-				out_buffer_len = poly_buffer_len;
-				out_buffer_p = _dec_buffer1;
-			}
+		if(_dec_poly0) {
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _dec_poly0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 		}
 		lock.unlock();
 		
 		//_cb->ReceiverCallbackFn(buf, n);
-		_cb->ReceiverCallbackFn(out_buffer_p, out_buffer_len);
+		_cb->ReceiverCallbackFn(bufs[buf_idx], buf_len);
 
 		if(!blocking) {
 			_soapy->RelRxBuffer(handle);

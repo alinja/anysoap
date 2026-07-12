@@ -82,6 +82,12 @@ int Soapy::AutoOpen(std::string driver)
 
 int Soapy::SetupRx()
 {
+	SoapySDR::Kwargs streamArgs;
+	return SetupRx(streamArgs);
+}
+
+int Soapy::SetupRx(SoapySDR::Kwargs streamArgs)
+{
 	//std::lock_guard<std::mutex> lock(_mtx);
 	std::lock_guard<std::mutex> lock(_mtxRx);
 	if(!_sdr) {
@@ -90,17 +96,6 @@ int Soapy::SetupRx()
 	if(_rxStream) {
 		throw std::runtime_error("Stream already set up");
 	}
-
-	//TODO
-	SoapySDR::Kwargs streamArgs;
-	//streamArgs["buflen"] = "131072";
-	//streamArgs["buflen"] = "8192";
-	//streamArgs["buffers"] = "8";      // 8 ring buffers
-	//streamArgs["bufferLength"] = "32768"; 
-	//streamArgs["bufferLength"] = "65536"; 
-	//streamArgs["numBuffers"] = "16";
-	//streamArgs["latency"] = "1.0";
-	//streamArgs["linkFormat"] = "CS16";
 
 	// Stream setup
 	SoapySDR::Stream *rxStream = _sdr->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16, {0}, streamArgs);
@@ -131,14 +126,14 @@ int Soapy::StartRx()
 
 static void test_signal(int16_t* d, int n)
 {
-	const bool test_sin = 1;
+	const bool test_sin = 0;
 	if(test_sin) {
 		static int sctr = 0;
 		static double phase = 0;
 		double f_per_fs = 0;
 		for(int i=0; i<n; i++) {
 			f_per_fs = 0.00107+0.00000002*sctr;
-			f_per_fs = 0.497;
+			//f_per_fs = 0.007;
 			d[i*2+0] = 20000 * cos(phase);
 			d[i*2+1] = 20000 * sin(phase);
 			phase += 2*M_PI*f_per_fs;
@@ -150,6 +145,7 @@ static void test_signal(int16_t* d, int n)
 			std::cout << "f_per_fs=" << f_per_fs << std::endl;
 		}
 	}
+
 	const bool test_imp = 0;
 	if(test_imp) {
 		for(int i=0; i<n; i++) {
@@ -161,7 +157,7 @@ static void test_signal(int16_t* d, int n)
 	}
 }
 
-//Waits for n samples to arrive or less when timeout. Data appears if 128K chunks with rtlsdr and hackrf. Limesdr < 4K 
+//Waits for n samples to arrive or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1020/2040/4080 depending on latency param 
 int Soapy::ReadRxBlocking(int16_t* d, int n, int timeout_us)
 {
 	std::lock_guard<std::mutex> lock(_mtxRx);
@@ -179,14 +175,14 @@ int Soapy::ReadRxBlocking(int16_t* d, int n, int timeout_us)
 			std::cerr << "Error reading stream: " << ret << std::endl;
 		//throw std::runtime_error("Error reading stream!");
 	} else {
-		if(ret == -1 )
-			std::cout << "Timeout" << std::endl;
-		else {
+		if(ret == -1 ) {
+			//std::cout << "Timeout" << std::endl;
+		} else {
 			//std::cout << "Read " << ret << " samples." << std::endl;
 		}
 	}
 
-	//test_signal(d, n);
+	test_signal(d, n);
 	return ret;
 }
 
@@ -207,9 +203,9 @@ int Soapy::AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us)
 			std::cerr << "Error reading stream: " << ret << std::endl;
 		//throw std::runtime_error("Error reading stream!");
 	} else {
-		if(ret == -1 )
-			std::cout << "Timeout" << std::endl;
-		else {
+		if(ret == -1 ) {
+			//std::cout << "Timeout" << std::endl;
+		} else {
 			//std::cout << "Read " << ret << " samples." << *handle << std::endl;
 		}
 	}

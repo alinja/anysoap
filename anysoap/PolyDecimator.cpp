@@ -53,11 +53,11 @@ static size_t ceil_exp2(size_t val) {
 	return p;
 }
 
-static int16_t saturate_to_int16(int64_t value) {
+/*static int16_t saturate_to_int16(int64_t value) {
 	if (value > 32767) return 32767;
 	if (value < -32768) return -32768;
 	return static_cast<int16_t>(value);
-}
+}*/
 
 PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	: m_decim_ratio_q28(decimationRatio_q28)

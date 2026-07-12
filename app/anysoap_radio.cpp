@@ -1,0 +1,217 @@
+#include <iostream>
+#include <fstream>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <cstdlib>
+#include <chrono>
+#include <stdio.h>
+
+#include <SoapySDR/Device.hpp>
+
+#include "Soapy.hpp"
+#include "RxThread.hpp"
+#include "FmDemodulator.hpp"
+#include "FmRadioMpxDecoder.hpp"
+#include "AlsaThread.hpp"
+
+bool save_iq_int16_to_octave(const std::string& filename, const int16_t* raw_data, size_t n, size_t columns = 1) {
+
+    std::ofstream out(filename);
+    if (!out.is_open()) {
+        return false;
+    }
+
+    size_t num_complex_samples = n;
+
+    for (size_t i = 0; i < num_complex_samples; ++i) {
+        int16_t i_part = raw_data[2 * i];
+        int16_t q_part = raw_data[2 * i + 1];
+        out << i_part;
+        if (q_part >= 0) {
+            out << "+";
+        }
+        out << q_part << "i";
+
+        if (columns > 1 && (i + 1) % columns == 0) {
+            out << "\n";
+        } else if (i + 1 < num_complex_samples) {
+            out << " ";
+        }
+    }
+
+    if (columns == 1 || num_complex_samples % columns != 0) {
+        out << "\n";
+    }
+
+    return true;
+}
+
+#include <fftw3.h>
+static void fft_print(int16_t* d, int n)
+{
+	fftw_complex* in  = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
+	fftw_complex* out = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
+
+	for (int i = 0; i < n; ++i) {
+		in[i][0] = d[i*2];
+		in[i][1] = d[i*2+1];
+	}
+
+	fftw_plan p_forward = fftw_plan_dft_1d(n, in, out, FFTW_FORWARD, FFTW_MEASURE);
+	fftw_execute(p_forward);
+
+	int binsize = 16;
+	for (int i = 0; i < n; i+=binsize) {
+		float ampl2 = 0;
+		for(int j=0; j<binsize; j++) {
+			int k = (i+n/2)%n + j;
+			ampl2 += out[k][0]*out[k][0] + out[k][1]*out[k][1];
+		}
+		ampl2 /= binsize;
+		float rms = sqrt(ampl2/n);
+		float dbfsb = 20*log10(rms/(0x7fff));
+		int bar = (80+dbfsb)/1;
+		if( dbfsb < -100) dbfsb = -100;
+		//std::cout << i << ": " << ampl2 << "\n";
+		//std::cout << i << ": " << dbfsb << "\n";
+		std::cout << i << ": " ;
+		for(int j=0; j<bar; j++) {
+			if (j%10==9)
+				std::cout << "|";
+			else
+				std::cout << "*";
+		}
+		std::cout << "\n";
+	}
+
+	float sum = 0;
+	for(int i=0; i<n; i++) {
+		float ampl2 = out[i][0]*out[i][0] + out[i][1]*out[i][1];
+		sum += ampl2/n;
+	}
+	float rms = sqrt(sum/n);
+	float dbfs = 20*log10(rms/(0x7fff));
+	std::cout << "FFTRms: " << rms << "\t" << dbfs << " dBfs" << std::endl;
+
+
+}
+static void sum_print(int16_t* d, int n)
+{
+	int64_t sum = 0;
+	for(int idx = 0; idx < n; idx++) {
+		int16_t i = d[idx*2];
+		int16_t q = d[idx*2+1];
+		//std::cout << i << " " << q << std::endl;
+		int64_t ampl2 = i*i + q*q;
+		sum += ampl2;
+	}
+
+	//std::cout << "sum: " << sum << std::endl;
+	double rms = sqrt(sum/n);
+	double dbfs = 20*log10(rms/(0x7fff));
+	std::cout << "Rms: " << rms << "\t" << dbfs << " dBfs" << std::endl;
+}
+
+AlsaThread *gAlsa;
+FmDemodulator *gFmDemod;
+FmRadioMpxDecoder *gFmDecoder;
+anysoap::PolyDecimator *gDecim;
+
+class TestRxHandler : public anysoap::RxCallbackIf {
+public:
+	virtual void ReceiverCallbackFn(int16_t* d, int n);
+};
+
+void TestRxHandler::ReceiverCallbackFn(int16_t* d, int n)
+{
+	static int print_ctr=0;
+	static int sample_ctr=0;
+	static auto start_time = std::chrono::steady_clock::now();
+	int16_t buf_dem[1024*16];
+	int16_t buf_mpx_baseband[1024*16];
+	int16_t buf_audio[1024*16];
+
+	size_t n_dem = gFmDemod->processBlock(d, n, buf_dem);
+	size_t n_mpx_baseband = gDecim->processBlock(buf_dem, n_dem, buf_mpx_baseband);
+	size_t n_audio = gFmDecoder->processBlock(buf_mpx_baseband, n_mpx_baseband, buf_audio);
+	
+    std::vector<int16_t> chunk(buf_audio, buf_audio+n_audio*2);
+	gAlsa->addSamples(chunk);
+
+	//std::cout << "Main Read " << n << " samples." << std::endl;
+	sample_ctr += n;
+	if(print_ctr++%64 == 0) {
+		auto now = std::chrono::steady_clock::now();
+		auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time).count();
+		if(elapsed_ms > 200) {
+			if(n>=256) {
+				fft_print(d, 256);
+			}
+			sum_print(d, n);
+			
+			std::cout << "===== N=" << n << " " << elapsed_ms << "ms fs: " << (sample_ctr*0.001/elapsed_ms) << " MSPS" << std::endl;
+			//read with f=dlmread('capt.txt'); freqz(f/2^15); stem(f)
+			save_iq_int16_to_octave("capt.txt", d, n);
+			
+			//read with f=dlmread('capt.txt'); freqz(f/2^15); d=dlmread('demod.txt'); stem(d)
+			save_iq_int16_to_octave("demod.txt", buf_audio, n_audio);
+
+			start_time = now;
+			sample_ctr = 0;
+		}
+	}
+}
+
+int main(int argc, char *argv[])
+{
+	int offtune_khz = 50;
+	double rx_freq = 89.8e6;
+	double fs = 2.0e6;
+	double fs_demod = 48000.0*6;
+	(void)argc;
+	(void)argv;
+	try {
+		gFmDemod = new FmDemodulator(75000.0/fs_demod);
+		gFmDecoder = new FmRadioMpxDecoder();
+		gDecim = new anysoap::PolyDecimator(0x60000000, 1);
+		TestRxHandler rxCallBack = TestRxHandler();
+		gAlsa = new AlsaThread("default", 48000, 2);
+
+		anysoap::Soapy sdr = anysoap::Soapy(" ");
+		sdr.Locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
+		sdr.Locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
+		sdr.Locked()->setBandwidth(SOAPY_SDR_RX, 0, 0.5e6);
+		sdr.Locked()->setGain(SOAPY_SDR_RX, 0, 85.0);
+
+		SoapySDR::Kwargs streamArgs;
+		streamArgs["latency"] = "1.0";
+		sdr.SetupRx(streamArgs);
+
+		anysoap::RxThread rx = anysoap::RxThread();
+		//rx.SetCompensator();
+		rx.SetModulation(offtune_khz*1000.0/fs);
+		rx.SetDecimation(fs/fs_demod, anysoap::INPUT_BW_DIV_16); 
+		rx.Start(&sdr, &rxCallBack);
+
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		if (!gAlsa->start()) {
+			throw std::runtime_error("Alsa start failed");
+			return 1;
+		}
+
+		// Wait for keypress and stop data flow
+		//std::this_thread::sleep_for(std::chrono::milliseconds(3000));
+		getchar();
+	
+		rx.Stop();
+		sdr.CloseAll();
+	}
+	catch (const std::exception &ex) {
+		std::cerr << "Exception: " << ex.what() << std::endl;
+	}
+	
+	std::cout << "Done!" << std::endl;
+	
+	return EXIT_SUCCESS;
+}

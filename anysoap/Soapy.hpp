@@ -4,6 +4,13 @@
 #include <stdint.h>
 #include <mutex>
 
+//
+// Wrapper of a SoapySDR device. Device string can be used to configure the device
+//
+// ReadRxBlocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1020/2040/4080 depending on latency param 
+//
+//
+
 namespace anysoap {
 	
 //Locks mutex in constructor, releases in destructor after sdr is referenced via ->
@@ -39,6 +46,7 @@ public:
 	}
 	
 	int SetupRx();
+	int SetupRx(SoapySDR::Kwargs streamArgs);
 	int StartRx();
 	int ReadRxBlocking(int16_t* d, int n, int timeout_us);
 	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us);

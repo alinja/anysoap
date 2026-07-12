@@ -6,17 +6,17 @@ pkg_check_modules(ALSA REQUIRED alsa)
 add_executable(anysoap_test 
 	test.cpp
 )
-
-
 target_link_libraries(anysoap_test PRIVATE anysoap ${SOAPYSDR_LIBRARIES} PkgConfig::FFTW3)
-
 target_include_directories(anysoap_test PRIVATE ${SOAPYSDR_INCLUDE_DIRS})
 
-add_executable(alsa 
-	AlsaThread.cpp
-	alsa.cpp
-)
 
-target_include_directories(alsa PRIVATE ${ALSA_INCLUDE_DIRS})
-#target_link_libraries(alsa PRIVATE ${ALSA_LIBRARIES} Threads::Threads)
-target_link_libraries(alsa PRIVATE ${ALSA_LIBRARIES})
+add_executable(anysoap_radio 
+	AlsaThread.cpp
+	FmDemodulator.cpp
+	FmRadioMpxDecoder.cpp
+	anysoap_radio.cpp
+)
+target_link_libraries(anysoap_radio PRIVATE anysoap ${SOAPYSDR_LIBRARIES} ${ALSA_LIBRARIES} PkgConfig::FFTW3)
+target_include_directories(anysoap_radio PRIVATE ${SOAPYSDR_INCLUDE_DIRS} ${ALSA_INCLUDE_DIRS})
+target_compile_options(anysoap_radio PRIVATE -g)
+target_compile_options(anysoap_radio PRIVATE -Wall -Wextra -std=c++17 -O3)
