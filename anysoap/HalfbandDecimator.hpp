@@ -25,6 +25,7 @@ public:
 
 	size_t processBlockFir(int16_t* d_in, size_t n, int16_t* d_out);
 	size_t processBlock3Tap(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t processBlock3Tapb(int16_t* d_in, size_t n, int16_t* d_out);
 	size_t processBlock7Tap(int16_t* d_in, size_t n, int16_t* d_out);
 	size_t processBlock15Tap(int16_t* d_in, size_t n, int16_t* d_out);
 
@@ -39,6 +40,10 @@ private:
 	std::vector<int16_t> m_ring_buffer_q;
 	size_t m_ring_mask;
 	size_t m_ring_wridx;
+	int16_t m_prev_i1;
+	int16_t m_prev_i2;
+	int16_t m_prev_q1;
+	int16_t m_prev_q2;
 };
 }
 #endif // HALFBAND_DECIMATOR_HPP

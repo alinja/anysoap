@@ -4,7 +4,7 @@
 
 namespace anysoap {
 
-RxThread::RxThread() : 
+RxThread::RxThread(int block_size) :
 	_stop_flag(false)
 {
 	_soapy = 0;
@@ -19,7 +19,7 @@ RxThread::RxThread() :
 	_iq_mod = 0;
 
 	_hbDecimateStages = 0;
-	_readBlockSize = 1024*16;
+	_readBlockSize = block_size;
 	_readTimeOut = 100000;
 	
 	_dec_buffer1 = new int16_t[_readBlockSize*2];
@@ -29,8 +29,8 @@ RxThread::RxThread() :
 RxThread::~RxThread() 
 {
 	Stop();
-	delete _dec_buffer0;
-	delete _dec_buffer1;
+	delete[] _dec_buffer0;
+	delete[] _dec_buffer1;
 }
 
 void RxThread::SetCompensator(bool dc)
@@ -174,6 +174,32 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 			throw std::runtime_error("Todo!");
 		}
 		_hbDecimateStages = 3;
+	} else if(ratio == 16) { // BY16
+		switch(bw) {
+		case INPUT_BW_DIV_32:
+			_decH0 = new HalfbandDecimator();
+			_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			_decH1 = new HalfbandDecimator();
+			_decH1->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			_decH2 = new HalfbandDecimator();
+			_decH2->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			_decH3 = new HalfbandDecimator();
+			_decH3->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
+			break;
+		case INPUT_BW_DIV_64:
+			_decH0 = new HalfbandDecimator();
+			_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
+			_decH1 = new HalfbandDecimator();
+			_decH1->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			_decH2 = new HalfbandDecimator();
+			_decH2->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			_decH3 = new HalfbandDecimator();
+			_decH3->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			break;
+		default:
+			throw std::runtime_error("Todo!");
+		}
+		_hbDecimateStages = 4;
 	} else {
 		throw std::runtime_error("Only power of 2 ratios supported!");
 	}
@@ -195,9 +221,10 @@ void RxThread::SetDecimationPoly(uint32_t decimationRatio_q28)
 	//TODO: second polyphase for very large ratios?
 	//_hbDecimateStages = 0;
 	//_dec_poly1 = new PolyDecimator(0x40000000,1);
-
+	_test0=0;
 	if( decimationRatio_q28 != 0) {
 		_dec_poly0 = new PolyDecimator(decimationRatio_q28, 8); //2^8 = 60dB sin at nyquist
+		//_test0 = new PolyInterpolator(0x0f000570, 8);//TODO
 	}
 	_decimationRatio_q28 = decimationRatio_q28;
 }
@@ -209,7 +236,7 @@ uint32_t RxThread::SetDecimation(double ratio, inputBandwidth bw )
 	double ratio_poly_max = 8.0;
 	int hb_ratio = 1;
 	
-	for(int i=0; i<3; i++) {
+	for(int i=0; i<4; i++) {
 		if(ratio_poly > ratio_poly_max) {
 			hb_ratio *= 2;
 			ratio_poly /= 2;
@@ -300,25 +327,6 @@ void RxThread::Stop()
 	_soapy = 0;
 	_cb = 0;
 }
- void deinterleave_vector(int16_t* in, int16_t* io, int16_t* qo, int n)
-{
-	for(int i=0; i<n; i++) {
-		int16_t i_val = in[i*2+0];
-		int16_t q_val = in[i*2+1];
-		io[i] = i_val;
-		qo[i] = q_val;
-	}
-}	
-
- void interleave_vector(int16_t* ii, int16_t* qi, int16_t* out, int n)
-{
-	for(int i=0; i<n; i++) {
-		int16_t i_val = ii[i];
-		int16_t q_val = qi[i];
-		out[i*2+0] = i_val;
-		out[i*2+1] = q_val;
-	}
-}
 
 void RxThread::workerFunction()
 {
@@ -361,6 +369,16 @@ void RxThread::workerFunction()
 		}
 
 		switch(_hbDecimateStages) {
+		case 4:
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH2->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _decH3->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			break;
 		case 3:
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
 			buf_len = _decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
@@ -390,10 +408,14 @@ void RxThread::workerFunction()
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
 			buf_len = _dec_poly0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 		}
+		if(_test0) {
+			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
+			buf_len = _test0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+		}
 		lock.unlock();
 		
-		//_cb->ReceiverCallbackFn(buf, n);
-		_cb->ReceiverCallbackFn(bufs[buf_idx], buf_len);
+		//_cb->AnysoapRxCallback(buf, n);
+		_cb->AnysoapRxCallback(bufs[buf_idx], buf_len);
 
 		if(!blocking) {
 			_soapy->RelRxBuffer(handle);

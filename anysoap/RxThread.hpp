@@ -5,6 +5,7 @@
 
 #include "Soapy.hpp"
 #include "PolyDecimator.hpp"
+#include "PolyInterpolator.hpp"
 #include "HalfbandDecimator.hpp"
 #include "IqCompensator.hpp"
 #include "IqModulator.hpp"
@@ -27,7 +28,7 @@ namespace anysoap {
 class RxCallbackIf {
 public:
 	virtual ~RxCallbackIf() = default;
-	virtual void ReceiverCallbackFn(int16_t* d, int n) = 0;
+	virtual void AnysoapRxCallback(int16_t* d, int n) = 0;
 };
 
 typedef enum {
@@ -40,7 +41,9 @@ typedef enum {
 
 class RxThread {
 public:
-	RxThread();
+	RxThread(int block_size = 1024*16);
+	RxThread(const RxThread&) = delete;
+	RxThread& operator=(const RxThread&) = delete;
 	~RxThread();
 
 	void SetCompensator(bool dc = true);
@@ -75,6 +78,7 @@ private:
 	HalfbandDecimator* _decH0;
 	PolyDecimator* _dec_poly1;
 	PolyDecimator* _dec_poly0;
+	PolyInterpolator* _test0;
 	RxCallbackIf* _cb;
 };
 

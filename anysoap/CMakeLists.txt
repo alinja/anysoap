@@ -1,12 +1,15 @@
 
 add_library(anysoap STATIC 
 	Soapy.cpp
+	TxThread.cpp
 	RxThread.cpp
 	HalfbandDecimator.cpp
 #	HalfbandDecimatorD.cpp
 	PolyDecimator.cpp
 	IqCompensator.cpp
 	IqModulator.cpp
+	PolyInterpolator.cpp
+	HalfbandInterpolator.cpp
 )
 
 #target_compile_options(anysoap PRIVATE -g)

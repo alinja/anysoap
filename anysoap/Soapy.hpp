@@ -3,6 +3,7 @@
 #include <SoapySDR/Device.hpp>
 #include <stdint.h>
 #include <mutex>
+#include <atomic>
 
 //
 // Wrapper of a SoapySDR device. Device string can be used to configure the device
@@ -32,6 +33,8 @@ private:
 class Soapy {
 public:
 	Soapy(std::string devicestr = "");
+	Soapy(const Soapy&) = delete;
+	Soapy& operator=(const Soapy&) = delete;
 	~Soapy();
 
 	int OpenDeviceStr(std::string devicestr = "");
@@ -54,16 +57,31 @@ public:
 	void StopRx();
 	void CloseRx();
 
+	int SetupTx();
+	int SetupTx(SoapySDR::Kwargs streamArgs);
+	int StartTx();
+	int WriteTxBlocking(int16_t* d, int n, int timeout_us);
+	void StopTx();
+	void CloseTx();
+
 	void CloseAll();
 
+
+	bool isRxActive() const { return _rx_active.load(); }
+	bool isTxActive() const { return _tx_active.load(); }
 
 private:
 
 	std::mutex _mtx;
 	std::mutex _mtxRx;
+	std::mutex _mtxTx;
 	
 	SoapySDR::Device *_sdr;
 	SoapySDR::Stream *_rxStream;
+	SoapySDR::Stream *_txStream;
+
+	std::atomic<bool> _rx_active{false};
+	std::atomic<bool> _tx_active{false};
 };
 }
 #endif // SOAPY_HPP

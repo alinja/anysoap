@@ -9,6 +9,12 @@ add_executable(anysoap_test
 target_link_libraries(anysoap_test PRIVATE anysoap ${SOAPYSDR_LIBRARIES} PkgConfig::FFTW3)
 target_include_directories(anysoap_test PRIVATE ${SOAPYSDR_INCLUDE_DIRS})
 
+add_executable(anysoap_testtx 
+	testtx.cpp
+)
+target_link_libraries(anysoap_testtx PRIVATE anysoap ${SOAPYSDR_LIBRARIES} PkgConfig::FFTW3)
+target_include_directories(anysoap_testtx PRIVATE ${SOAPYSDR_INCLUDE_DIRS})
+
 
 add_executable(anysoap_radio 
 	AlsaThread.cpp

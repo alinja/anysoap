@@ -113,10 +113,10 @@ static void sum_print(int16_t* d, int n)
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void ReceiverCallbackFn(int16_t* d, int n);
+	virtual void AnysoapRxCallback(int16_t* d, int n);
 };
 
-void TestRxHandler::ReceiverCallbackFn(int16_t* d, int n)
+void TestRxHandler::AnysoapRxCallback(int16_t* d, int n)
 {
 	static int print_ctr=0;
 	static int sample_ctr=0;

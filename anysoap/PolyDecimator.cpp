@@ -5,10 +5,11 @@
 #include <cmath>
 
 #include "PolyDecimator.hpp"
+#include "utils.hpp"
 
 namespace anysoap {
 
-static bool save_int16_to_octave(const std::string& filename, const int16_t* raw_data, size_t n, size_t columns = 1) {
+/*static bool save_int16_to_octave(const std::string& filename, const int16_t* raw_data, size_t n, size_t columns = 1) {
 
     std::ofstream out(filename);
     if (!out.is_open()) {
@@ -53,7 +54,7 @@ static size_t ceil_exp2(size_t val) {
 	return p;
 }
 
-/*static int16_t saturate_to_int16(int64_t value) {
+static int16_t saturate_to_int16(int64_t value) {
 	if (value > 32767) return 32767;
 	if (value < -32768) return -32768;
 	return static_cast<int16_t>(value);
@@ -210,6 +211,7 @@ size_t PolyDecimator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 			acc_i = (acc_i + rounding_compensation) >> output_bit_shift;
 			acc_q = (acc_q + rounding_compensation) >> output_bit_shift;
 
+			//Coefficients guarantee that no overflow happens
 			d_out[oidx*2]   = acc_i;
 			d_out[oidx*2+1] = acc_q;
 			oidx++;

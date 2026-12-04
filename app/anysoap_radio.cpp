@@ -120,10 +120,10 @@ anysoap::PolyDecimator *gDecim;
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void ReceiverCallbackFn(int16_t* d, int n);
+	virtual void AnysoapRxCallback(int16_t* d, int n);
 };
 
-void TestRxHandler::ReceiverCallbackFn(int16_t* d, int n)
+void TestRxHandler::AnysoapRxCallback(int16_t* d, int n)
 {
 	static int print_ctr=0;
 	static int sample_ctr=0;
@@ -188,7 +188,7 @@ int main(int argc, char *argv[])
 		streamArgs["latency"] = "1.0";
 		sdr.SetupRx(streamArgs);
 
-		anysoap::RxThread rx = anysoap::RxThread();
+		anysoap::RxThread rx = anysoap::RxThread(1024*16);
 		//rx.SetCompensator();
 		rx.SetModulation(offtune_khz*1000.0/fs);
 		rx.SetDecimation(fs/fs_demod, anysoap::INPUT_BW_DIV_16); 
