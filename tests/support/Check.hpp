@@ -98,6 +98,40 @@ inline bool checkNear(const char* file, int line, const char* ea, const char* eb
 	return false;
 }
 
+template <typename A, typename B>
+bool checkGe(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
+{
+	if (a >= b) {
+		if (verbose()) {
+			std::ostringstream os;
+			os << ea << " >= " << eb << " (" << a << " vs " << b << ")";
+			pass(os.str());
+		}
+		return true;
+	}
+	std::ostringstream os;
+	os << "CHECK_GE failed: " << ea << " >= " << eb << " (" << a << " vs " << b << ")";
+	fail(file, line, os.str());
+	return false;
+}
+
+template <typename A, typename B>
+bool checkLe(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
+{
+	if (a <= b) {
+		if (verbose()) {
+			std::ostringstream os;
+			os << ea << " <= " << eb << " (" << a << " vs " << b << ")";
+			pass(os.str());
+		}
+		return true;
+	}
+	std::ostringstream os;
+	os << "CHECK_LE failed: " << ea << " <= " << eb << " (" << a << " vs " << b << ")";
+	fail(file, line, os.str());
+	return false;
+}
+
 }
 
 #define TEST(name, units, what) \
@@ -114,6 +148,12 @@ inline bool checkNear(const char* file, int line, const char* ea, const char* eb
 
 #define CHECK_NEAR(a, b, tol) \
 	::anysoap_test::checkNear(__FILE__, __LINE__, #a, #b, (a), (b), (tol))
+
+#define CHECK_GE(a, b) \
+	::anysoap_test::checkGe(__FILE__, __LINE__, #a, #b, (a), (b))
+
+#define CHECK_LE(a, b) \
+	::anysoap_test::checkLe(__FILE__, __LINE__, #a, #b, (a), (b))
 
 #define CHECK_THROWS(expr) do { \
 	bool threw_ = false; \

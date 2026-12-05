@@ -96,23 +96,23 @@ void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 		switch(bw) {
 		case UsableBw::InFsDiv4:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
+			m_decH0->SetMode(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv8:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			m_decH0->SetMode(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH0->SetMode(HbMode::InFsDiv16_Att85dB);
 			break;
 		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			m_decH0->SetMode(HbMode::InFsDiv32_Att55dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
+			m_decH0->SetMode(HbMode::InFsDiv64_Att70dB);
 			break;
 		default:
 			throw std::runtime_error("Todo!");
@@ -122,27 +122,27 @@ void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 		switch(bw) {
 		case UsableBw::InFsDiv8:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			m_decH0->SetMode(HbMode::InFsDiv8_Att65dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
+			m_decH1->SetMode(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH0->SetMode(HbMode::InFsDiv16_Att85dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			m_decH1->SetMode(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			m_decH0->SetMode(HbMode::InFsDiv32_Att55dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH1->SetMode(HbMode::InFsDiv16_Att85dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
+			m_decH0->SetMode(HbMode::InFsDiv64_Att70dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			m_decH1->SetMode(HbMode::InFsDiv32_Att55dB);
 			break;
 		default:
 			throw std::runtime_error("Todo!");
@@ -152,27 +152,27 @@ void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 		switch(bw) {
 		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH0->SetMode(HbMode::InFsDiv16_Att85dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			m_decH1->SetMode(HbMode::InFsDiv8_Att65dB);
 			m_decH2 = new HalfbandDecimator();
-			m_decH2->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
+			m_decH2->SetMode(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			m_decH0->SetMode(HbMode::InFsDiv32_Att55dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH1->SetMode(HbMode::InFsDiv16_Att85dB);
 			m_decH2 = new HalfbandDecimator();
-			m_decH2->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			m_decH2->SetMode(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
+			m_decH0->SetMode(HbMode::InFsDiv64_Att70dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			m_decH1->SetMode(HbMode::InFsDiv32_Att55dB);
 			m_decH2 = new HalfbandDecimator();
-			m_decH2->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH2->SetMode(HbMode::InFsDiv16_Att85dB);
 			break;
 		default:
 			throw std::runtime_error("Todo!");
@@ -182,23 +182,23 @@ void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 		switch(bw) {
 		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			m_decH0->SetMode(HbMode::InFsDiv32_Att55dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH1->SetMode(HbMode::InFsDiv16_Att85dB);
 			m_decH2 = new HalfbandDecimator();
-			m_decH2->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			m_decH2->SetMode(HbMode::InFsDiv8_Att65dB);
 			m_decH3 = new HalfbandDecimator();
-			m_decH3->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
+			m_decH3->SetMode(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
-			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
+			m_decH0->SetMode(HbMode::InFsDiv64_Att70dB);
 			m_decH1 = new HalfbandDecimator();
-			m_decH1->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
+			m_decH1->SetMode(HbMode::InFsDiv32_Att55dB);
 			m_decH2 = new HalfbandDecimator();
-			m_decH2->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
+			m_decH2->SetMode(HbMode::InFsDiv16_Att85dB);
 			m_decH3 = new HalfbandDecimator();
-			m_decH3->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+			m_decH3->SetMode(HbMode::InFsDiv8_Att65dB);
 			break;
 		default:
 			throw std::runtime_error("Todo!");

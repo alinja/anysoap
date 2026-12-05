@@ -30,6 +30,19 @@ double maxPhaseStepError(const int16_t* d, size_t n, double f, size_t skip);
 // Frequency in cycles/sample from mean sample-to-sample phase advance, ignoring the first skip samples
 double estimateFreq(const int16_t* d, size_t n, size_t skip);
 
+struct ToneMeasure {
+	double amp;  // amplitude of the complex tone, in the units of the samples
+	double freq; // frequency it was found at, cycles/sample
+};
+
+// Amplitude of the complex tone near f (cycles/sample) in n samples. Uses a Hann-windowed correlation
+// at the frequency, refined within +-search_bins FFT bins around f (0 = measure exactly at f). Other
+// tones further than a few bins away do not leak into the result.
+ToneMeasure measureTone(const int16_t* d, size_t n, double f, double search_bins = 0.5);
+
+// 20*log10 of an amplitude ratio
+double toDb(double amplitude_ratio);
+
 // Index of first differing element, or a.size() if equal (sizes must match, else returns min size)
 size_t firstMismatch(const std::vector<int16_t>& a, const std::vector<int16_t>& b);
 

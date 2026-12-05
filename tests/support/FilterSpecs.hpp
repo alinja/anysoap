@@ -1,0 +1,79 @@
+#ifndef ANYSOAP_TEST_FILTER_SPECS_HPP
+#define ANYSOAP_TEST_FILTER_SPECS_HPP
+
+#include <algorithm>
+
+#include "RxThread.hpp"
+
+//
+// The performance the filters are held to, in one place. The numbers come from the (preliminary)
+// names and comments in the library: hbMode names in HalfbandDecimator.hpp, the polyphase comments in
+// PolyDecimator.cpp, and the README. Change a number here when a filter is retuned or a spec revised.
+//
+// Frequencies are cycles/sample of the rate they are named for. A pipe's "usable band" is the
+// passband +-edge in which gain must be flat; alias/image rejection is measured for signals that
+// land inside it.
+//
+
+namespace anysoap_test {
+
+// Largest deviation of the gain from 0 dB over the usable band. Covers coefficient/output rounding
+// and up to four halfband stages in series
+constexpr double kPassbandLimitDb = 0.10;
+
+// Polyphase decimator/interpolator: usable +-85% of Nyquist of its low-rate side
+constexpr double kPolyUsableEdge = 0.425;
+constexpr double kPolyAliasDb = 55.0;
+
+// Alias levels are small tones (the 90 dB spec is below 1 LSB at the output), so the measurement is
+// only this accurate. A result may miss its spec by this much and still pass.
+constexpr double kAliasAllowanceDb = 1.0;
+
+// N of UsableBw::InFsDivN
+inline int usableBwDivisor(anysoap::UsableBw bw)
+{
+	switch (bw) {
+	case anysoap::UsableBw::InFsDiv4: return 4;
+	case anysoap::UsableBw::InFsDiv8: return 8;
+	case anysoap::UsableBw::InFsDiv16: return 16;
+	case anysoap::UsableBw::InFsDiv32: return 32;
+	case anysoap::UsableBw::InFsDiv64: return 64;
+	}
+	return 0;
+}
+
+// Halfband stage that is "input bandwidth fs/N" (HB_INPUT_BW_DIV_N_ATTNxx): alias attenuation in dB
+inline double halfbandStageAliasDb(int divisor)
+{
+	switch (divisor) {
+	case 4: return 70.0;
+	case 8: return 65.0;
+	case 16: return 85.0;
+	case 32: return 55.0;
+	case 64: return 70.0;
+	}
+	return 0.0;
+}
+
+// UsableBw::InFsDivN is a two-sided bandwidth of fs_in/N, so the usable band is +-fs_in/(2N)
+inline double halfbandEdgeOfInputRate(anysoap::UsableBw bw)
+{
+	return 1.0 / (2.0 * usableBwDivisor(bw));
+}
+
+// A chain of hb_ratio (2, 4, 8, 16) is log2(hb_ratio) stages using divisors N, N/2, N/4, ... in
+// that order, see RxThread::SetDecimationHb. The chain is held to its weakest stage.
+inline double halfbandChainAliasDb(int hb_ratio, anysoap::UsableBw bw)
+{
+	double worst = 1e9;
+	int divisor = usableBwDivisor(bw);
+	for (int r = hb_ratio; r > 1; r /= 2) {
+		worst = std::min(worst, halfbandStageAliasDb(divisor));
+		divisor /= 2;
+	}
+	return worst;
+}
+
+}
+
+#endif // ANYSOAP_TEST_FILTER_SPECS_HPP

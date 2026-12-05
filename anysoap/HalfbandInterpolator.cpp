@@ -20,33 +20,38 @@ static size_t ceil_exp2(size_t val) {
 HalfbandInterpolator::HalfbandInterpolator()
 {
 	m_output_bit_shift = 15;
-	SetMode(HB_INPUT_BW_DIV_8_ATTN65);
+	m_ring_wridx = 0;
+	m_prev_i1 = 0;
+	m_prev_i2 = 0;
+	m_prev_q1 = 0;
+	m_prev_q2 = 0;
+	SetMode(HbMode::InFsDiv8_Att65dB);
 }
 
-void HalfbandInterpolator::SetMode(hbMode mode)
+void HalfbandInterpolator::SetMode(HbMode mode)
 {
 	switch(mode) {
-	case HB_INPUT_BW_DIV_64_ATTN70:
+	case HbMode::InFsDiv64_Att70dB:
 		m_filter = {16384, 8197};
 		m_mode = 3;
 		m_taps = 3;
 		break;
-	case HB_INPUT_BW_DIV_32_ATTN60:
+	case HbMode::InFsDiv32_Att55dB:
 		m_filter = {16384, 8208};
 		m_mode = 3;
 		m_taps = 3;
 		break;
-	case HB_INPUT_BW_DIV_16_ATTN90:
+	case HbMode::InFsDiv16_Att85dB:
 		m_filter = {16385, 9245, 0,  -1053};
 		m_mode = 7;
 		m_taps = 7;
 		break;
-	case HB_INPUT_BW_DIV_8_ATTN65:
+	case HbMode::InFsDiv8_Att65dB:
 		m_filter = {16384, 9333, 0,  -1151};
 		m_mode = 7;
 		m_taps = 7;
 		break;
-	case HB_INPUT_BW_DIV_4_ATTN70:
+	case HbMode::InFsDiv4_Att70dB:
 		m_filter = {16384, 10006, 0,  -2370, 0, 674, 0, -122};
 		m_mode = 15;
 		m_taps = 15;
