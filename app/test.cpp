@@ -5,6 +5,8 @@
 #include <vector>
 #include <cstdlib>
 #include <chrono>
+#include <csignal>
+#include <thread>
 #include <stdio.h>
 
 #include <SoapySDR/Device.hpp>
@@ -12,6 +14,9 @@
 #include "Soapy.hpp"
 #include "RxThread.hpp"
 #include "PolyDecimator.hpp"
+
+static volatile std::sig_atomic_t g_stop = 0;
+static void handle_sigint(int) { g_stop = 1; }
 
 bool save_iq_int16_to_octave(const std::string& filename, const int16_t* raw_data, size_t n, size_t columns = 1) {
 
@@ -150,6 +155,8 @@ void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n)
 
 int main(int argc, char *argv[])
 {
+	std::signal(SIGINT, handle_sigint);
+
 	try {
 		// TestRxHandler does all the work with received samples while main thread sleeps
 		TestRxHandler rxCallBack = TestRxHandler();
@@ -177,8 +184,10 @@ int main(int argc, char *argv[])
 		
 		rx.Start(&sdr, &rxCallBack);
 
-		// Wait for keypress and stop data flow
-		getchar();
+		// Wait for Ctrl-C and stop data flow
+		while (!g_stop) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		}
 	
 		rx.Stop();
 		sdr.CloseAll();
