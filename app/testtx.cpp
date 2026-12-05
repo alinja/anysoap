@@ -94,10 +94,10 @@ static void fft_print(int16_t* d, int n)
 
 
 }
-static void sum_print(int16_t* d, int n)
+static void sum_print(int16_t* d, size_t n)
 {
 	int64_t sum = 0;
-	for(int idx = 0; idx < n; idx++) {
+	for(size_t idx = 0; idx < n; idx++) {
 		int16_t i = d[idx*2];
 		int16_t q = d[idx*2+1];
 		//std::cout << i << " " << q << std::endl;
@@ -113,13 +113,13 @@ static void sum_print(int16_t* d, int n)
 
 class TestTxHandler : public anysoap::TxCallbackIf {
 public:
-	virtual size_t AnysoapTxCallback(int16_t* d, int n);
+	virtual size_t AnysoapTxCallback(int16_t* d, size_t n);
 };
 
-size_t TestTxHandler::AnysoapTxCallback(int16_t* d, int n)
+size_t TestTxHandler::AnysoapTxCallback(int16_t* d, size_t n)
 {
 	static int print_ctr=0;
-	static int sample_ctr=0;
+	static size_t sample_ctr=0;
 	static auto start_time = std::chrono::steady_clock::now();
 
 	//std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -129,7 +129,7 @@ size_t TestTxHandler::AnysoapTxCallback(int16_t* d, int n)
 	static int sctr = 0;
 	static double phase = 0;
 	double f_per_fs = 0;
-	for(int i=0; i<n; i++) {
+	for(size_t i=0; i<n; i++) {
 		f_per_fs = 0.00107+0.0000002*sctr;
 		//f_per_fs = 410000.0/2.0e6;
 		int16_t sin_val = round(20000 * cos(phase));
@@ -193,15 +193,15 @@ int main(int argc, char *argv[])
 		// Txthread organizes the sample processing in TX direction
 		anysoap::TxThread tx = anysoap::TxThread(16*1024);
 		//rx.SetCompensator();
-		//tx.SetInterpolation(7.3700); //default INPUT_BW_DIV_16
+		//tx.SetInterpolation(7.3700); //default UsableBw::InFsDiv16
 
-		//tx.SetInterpolation(2.0/0.288); //default INPUT_BW_DIV_16
-		tx.SetInterpolation(2.0/1.0); //default INPUT_BW_DIV_16
-		//rx.SetDecimationHb(8, anysoap::INPUT_BW_DIV_16); rx.SetDecimationPoly(0x14070000);
-		//rx.SetDecimationHb(4, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0x28700000);
-		//rx.SetDecimationHb(2, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0x50300000);
-		//rx.SetDecimationHb(1, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0xa0700000);
-		//tx.SetModulation(50000.0/2.0e6);
+		//tx.SetInterpolation(2.0/0.288); //default UsableBw::InFsDiv16
+		tx.SetInterpolation(2.0/1.0); //default UsableBw::InFsDiv16
+		//rx.SetDecimationHb(8, anysoap::UsableBw::InFsDiv16); rx.SetDecimationPoly(0x14070000);
+		//rx.SetDecimationHb(4, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x28700000);
+		//rx.SetDecimationHb(2, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x50300000);
+		//rx.SetDecimationHb(1, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0xa0700000);
+		//tx.SetFrequencyShift(50000.0/2.0e6);
 
 		tx.Start(&sdr, &txCallBack);
 

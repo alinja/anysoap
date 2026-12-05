@@ -5,7 +5,7 @@
 
 namespace anysoap {
 
-TxThread::TxThread(int block_size) : 
+TxThread::TxThread(size_t block_size) : 
 	m_stop_flag(false)
 {
 	m_soapy = 0;
@@ -49,8 +49,8 @@ TxThread::~TxThread()
 	}
 }*/
 
-//TODO set iq translate
-void TxThread::SetModulation(double freq_normalized)
+// Shift frequency at output rate
+void TxThread::SetFrequencyShift(double shift_normalized)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
 
@@ -59,7 +59,7 @@ void TxThread::SetModulation(double freq_normalized)
 		m_iq_mod = 0;
 	}
 
-	m_iq_mod = new IqModulator(freq_normalized);
+	m_iq_mod = new IqModulator(shift_normalized);
 }
 
 
@@ -67,7 +67,7 @@ void TxThread::SetModulation(double freq_normalized)
 //for 4-16 poly: BY2_8   BY4_16 BY8_32 BY16_64
 //for 2-16 poly: BY2_4   BY4_8  BY8_16 BY16_32
 
-/*void TxThread::SetDecimationHb(int ratio, inputBandwidth bw)
+/*void TxThread::SetDecimationHb(int ratio, UsableBw bw)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
 
@@ -92,23 +92,23 @@ void TxThread::SetModulation(double freq_normalized)
 		m_hbDecimateStages = 0;
 	} else if(ratio == 2) { // BY2
 		switch(bw) {
-		case INPUT_BW_DIV_4:
+		case UsableBw::InFsDiv4:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
 			break;
-		case INPUT_BW_DIV_8:
+		case UsableBw::InFsDiv8:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			break;
-		case INPUT_BW_DIV_16:
+		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			break;
-		case INPUT_BW_DIV_32:
+		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
 			break;
-		case INPUT_BW_DIV_64:
+		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
 			break;
@@ -118,25 +118,25 @@ void TxThread::SetModulation(double freq_normalized)
 		m_hbDecimateStages = 1;
 	} else if(ratio == 4) { // BY4
 		switch(bw) {
-		case INPUT_BW_DIV_8:
+		case UsableBw::InFsDiv8:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			m_decH1 = new HalfbandDecimator();
 			m_decH1->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
 			break;
-		case INPUT_BW_DIV_16:
+		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			m_decH1 = new HalfbandDecimator();
 			m_decH1->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			break;
-		case INPUT_BW_DIV_32:
+		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
 			m_decH1 = new HalfbandDecimator();
 			m_decH1->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			break;
-		case INPUT_BW_DIV_64:
+		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
 			m_decH1 = new HalfbandDecimator();
@@ -148,7 +148,7 @@ void TxThread::SetModulation(double freq_normalized)
 		m_hbDecimateStages = 2;
 	} else if(ratio == 8) { // BY8
 		switch(bw) {
-		case INPUT_BW_DIV_16:
+		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			m_decH1 = new HalfbandDecimator();
@@ -156,7 +156,7 @@ void TxThread::SetModulation(double freq_normalized)
 			m_decH2 = new HalfbandDecimator();
 			m_decH2->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
 			break;
-		case INPUT_BW_DIV_32:
+		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
 			m_decH1 = new HalfbandDecimator();
@@ -164,7 +164,7 @@ void TxThread::SetModulation(double freq_normalized)
 			m_decH2 = new HalfbandDecimator();
 			m_decH2->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			break;
-		case INPUT_BW_DIV_64:
+		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
 			m_decH1 = new HalfbandDecimator();
@@ -205,12 +205,13 @@ void TxThread::SetInterpolationPoly(uint32_t decimationRatio_q28)
 }
 
 
-uint32_t TxThread::SetInterpolation(double ratio, inputBandwidth bw )
+uint32_t TxThread::SetInterpolation(double ratio, UsableBw bw )
 {
 	double ratio_poly = ratio;
 	//double ratio_poly_max = 8.0;
 	int hb_ratio = 1;
 	
+	//Tx interpolation filter size doesn't scale with ratio, so no acute need for halfband filters for high ratios.
 	/*for(int i=0; i<3; i++) {
 		if(ratio_poly > ratio_poly_max) {
 			hb_ratio *= 2;
@@ -221,6 +222,7 @@ uint32_t TxThread::SetInterpolation(double ratio, inputBandwidth bw )
 	/*if(ratio_poly >= 16) {
 		throw std::runtime_error("Polyphase ratio too high!");
 	}*/
+	//PolyInterpolator takes interpolation ratio in decimationRatio_q28 format
 	uint32_t decimationRatio_q28 = 0x10000000 / ratio_poly;
 	
 	bw=bw;
@@ -380,7 +382,7 @@ void TxThread::workerFunction()
 				m_dec_buffer1[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
 			}*/
 		}
-		if (ret != (int)buf_len) {
+		if (ret < 0 || static_cast<size_t>(ret) != buf_len) {
 			//std::cerr << "TX Error or Underflow: " << status << std::endl;
 		}
 

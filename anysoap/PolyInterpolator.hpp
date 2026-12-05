@@ -9,7 +9,7 @@
 // Polyphase filter -based arbitrary rate decmator.
 //
 // Polyphase filter can be thought of as first interpolating by big number of phases, then decimating
-// output samples by finging nearest interpolated sample - but only needed samples are calculated.
+// output samples by finding nearest interpolated sample - but only needed samples are calculated.
 //
 // Filter is automatically calculated for 85% destination rate bandwidth with
 // about 80 dB alias attenuation. Decimation rate is set as q28 number (i.e. 2.5 is set as 0x28000000)

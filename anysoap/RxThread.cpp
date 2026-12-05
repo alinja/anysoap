@@ -4,7 +4,7 @@
 
 namespace anysoap {
 
-RxThread::RxThread(int block_size) :
+RxThread::RxThread(size_t block_size) :
 	m_stop_flag(false)
 {
 	m_soapy = 0;
@@ -47,8 +47,8 @@ void RxThread::SetCompensator(bool dc)
 	}
 }
 
-//TODO set iq translate
-void RxThread::SetModulation(double freq_normalized)
+// Shift frequency at input rate
+void RxThread::SetFrequencyShift(double shift_normalized)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
 
@@ -57,7 +57,7 @@ void RxThread::SetModulation(double freq_normalized)
 		m_iq_mod = 0;
 	}
 
-	m_iq_mod = new IqModulator(freq_normalized);
+	m_iq_mod = new IqModulator(shift_normalized);
 }
 
 
@@ -65,7 +65,7 @@ void RxThread::SetModulation(double freq_normalized)
 //for 4-16 poly: BY2_8   BY4_16 BY8_32 BY16_64
 //for 2-16 poly: BY2_4   BY4_8  BY8_16 BY16_32
 
-void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
+void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
 
@@ -90,23 +90,23 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 		m_hbDecimateStages = 0;
 	} else if(ratio == 2) { // BY2
 		switch(bw) {
-		case INPUT_BW_DIV_4:
+		case UsableBw::InFsDiv4:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
 			break;
-		case INPUT_BW_DIV_8:
+		case UsableBw::InFsDiv8:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			break;
-		case INPUT_BW_DIV_16:
+		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			break;
-		case INPUT_BW_DIV_32:
+		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
 			break;
-		case INPUT_BW_DIV_64:
+		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
 			break;
@@ -116,25 +116,25 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 		m_hbDecimateStages = 1;
 	} else if(ratio == 4) { // BY4
 		switch(bw) {
-		case INPUT_BW_DIV_8:
+		case UsableBw::InFsDiv8:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			m_decH1 = new HalfbandDecimator();
 			m_decH1->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
 			break;
-		case INPUT_BW_DIV_16:
+		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			m_decH1 = new HalfbandDecimator();
 			m_decH1->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			break;
-		case INPUT_BW_DIV_32:
+		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
 			m_decH1 = new HalfbandDecimator();
 			m_decH1->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			break;
-		case INPUT_BW_DIV_64:
+		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
 			m_decH1 = new HalfbandDecimator();
@@ -146,7 +146,7 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 		m_hbDecimateStages = 2;
 	} else if(ratio == 8) { // BY8
 		switch(bw) {
-		case INPUT_BW_DIV_16:
+		case UsableBw::InFsDiv16:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_16_ATTN90);
 			m_decH1 = new HalfbandDecimator();
@@ -154,7 +154,7 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 			m_decH2 = new HalfbandDecimator();
 			m_decH2->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
 			break;
-		case INPUT_BW_DIV_32:
+		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
 			m_decH1 = new HalfbandDecimator();
@@ -162,7 +162,7 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 			m_decH2 = new HalfbandDecimator();
 			m_decH2->SetMode(HB_INPUT_BW_DIV_8_ATTN65);
 			break;
-		case INPUT_BW_DIV_64:
+		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
 			m_decH1 = new HalfbandDecimator();
@@ -176,7 +176,7 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 		m_hbDecimateStages = 3;
 	} else if(ratio == 16) { // BY16
 		switch(bw) {
-		case INPUT_BW_DIV_32:
+		case UsableBw::InFsDiv32:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_32_ATTN60);
 			m_decH1 = new HalfbandDecimator();
@@ -186,7 +186,7 @@ void RxThread::SetDecimationHb(int ratio, inputBandwidth bw)
 			m_decH3 = new HalfbandDecimator();
 			m_decH3->SetMode(HB_INPUT_BW_DIV_4_ATTN70);
 			break;
-		case INPUT_BW_DIV_64:
+		case UsableBw::InFsDiv64:
 			m_decH0 = new HalfbandDecimator();
 			m_decH0->SetMode(HB_INPUT_BW_DIV_64_ATTN70);
 			m_decH1 = new HalfbandDecimator();
@@ -230,12 +230,14 @@ void RxThread::SetDecimationPoly(uint32_t decimationRatio_q28)
 }
 
 
-uint32_t RxThread::SetDecimation(double ratio, inputBandwidth bw )
+uint32_t RxThread::SetDecimation(double ratio, UsableBw bw )
 {
 	double ratio_poly = ratio;
 	double ratio_poly_max = 8.0;
 	int hb_ratio = 1;
-	
+
+	// Using Half-band filters don't help much for cpu usage in practice,
+	// so add them only to support large ratios without excessively long poly filter
 	for(int i=0; i<4; i++) {
 		if(ratio_poly > ratio_poly_max) {
 			hb_ratio *= 2;
@@ -256,6 +258,7 @@ uint32_t RxThread::SetDecimation(double ratio, inputBandwidth bw )
 	return decimationRatio_q28;
 }
 
+// For fast fine-tuning without filter update
 void RxThread::TuneDecimation(uint32_t decimationRatio_q28)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
@@ -354,7 +357,7 @@ void RxThread::workerFunction()
 		if( ret < 0 ) {
 			continue;
 		}
-		buf_len = ret;
+		buf_len = static_cast<size_t>(ret);
 
 		std::unique_lock<std::mutex> lock(m_mtx);
 

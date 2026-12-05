@@ -15,7 +15,9 @@ IqModulator::IqModulator(double freq_normalized, int phase_bits)
 	m_sincos_lut = 0;
 	init_sincos();
 	
-	m_frword = freq_normalized * 0x100000000LL;
+	// Positive freq_normalized advances the phase accumulator, shifting the spectrum up.
+	// Cast via int64_t so negative shifts are well-defined (wrap modulo 2^32).
+	m_frword = static_cast<uint32_t>(static_cast<int64_t>(freq_normalized * 0x100000000LL));
 	m_phase_acc = 0;
 }
 

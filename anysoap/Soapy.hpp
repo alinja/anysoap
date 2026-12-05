@@ -51,7 +51,7 @@ public:
 	int SetupRx();
 	int SetupRx(SoapySDR::Kwargs streamArgs);
 	int StartRx();
-	int ReadRxBlocking(int16_t* d, int n, int timeout_us);
+	int ReadRxBlocking(int16_t* d, size_t n, int timeout_us);
 	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us);
 	int RelRxBuffer(size_t handle);
 	void StopRx();
@@ -60,7 +60,7 @@ public:
 	int SetupTx();
 	int SetupTx(SoapySDR::Kwargs streamArgs);
 	int StartTx();
-	int WriteTxBlocking(int16_t* d, int n, int timeout_us);
+	int WriteTxBlocking(int16_t* d, size_t n, int timeout_us);
 	void StopTx();
 	void CloseTx();
 

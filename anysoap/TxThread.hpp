@@ -28,30 +28,22 @@ namespace anysoap {
 class TxCallbackIf {
 public:
 	virtual ~TxCallbackIf() = default;
-	//virtual void ReceiverCallbackFn(int16_t* d, int n) = 0;
-	virtual size_t AnysoapTxCallback(int16_t* d, int n) = 0;
+	//virtual void ReceiverCallbackFn(int16_t* d, size_t n) = 0;
+	virtual size_t AnysoapTxCallback(int16_t* d, size_t n) = 0;
 };
-
-/*typedef enum {
-	INPUT_BW_DIV_4,
-	INPUT_BW_DIV_8,
-	INPUT_BW_DIV_16,
-	INPUT_BW_DIV_32,
-	INPUT_BW_DIV_64
-} inputBandwidth;*/
 
 class TxThread {
 public:
-	TxThread(int block_size = 1024*16);
+	TxThread(size_t block_size = 1024*16);
 	TxThread(const TxThread&) = delete;
 	TxThread& operator=(const TxThread&) = delete;
 	~TxThread();
 
 	//void SetCompensator(bool dc = true);
-	void SetModulation(double freq_normalized);
-	//void SetDecimationHb(int ratio, inputBandwidth bw);
+	void SetFrequencyShift(double shift_normalized);
+	//void SetDecimationHb(int ratio, UsableBw bw);
 	void SetInterpolationPoly(uint32_t decimationRatio_q28);
-	uint32_t SetInterpolation(double ratio, inputBandwidth bw=INPUT_BW_DIV_16);
+	uint32_t SetInterpolation(double ratio, UsableBw bw=UsableBw::InFsDiv16);
 	//void TuneDecimation(uint32_t decimationRatio_q28);
 	void Start(Soapy *soapy, TxCallbackIf* cb);
 	void Stop();
@@ -65,7 +57,7 @@ private:
 	Soapy* m_soapy;
 	uint32_t m_decimationRatio_q28;
 	int m_hbDecimateStages;
-	int m_blockSize;
+	size_t m_blockSize;
 	int m_readTimeOut;
 	
 	int16_t* m_dec_buffer1;

@@ -96,10 +96,10 @@ static void fft_print(int16_t* d, int n)
 
 
 }
-static void sum_print(int16_t* d, int n)
+static void sum_print(int16_t* d, size_t n)
 {
 	int64_t sum = 0;
-	for(int idx = 0; idx < n; idx++) {
+	for(size_t idx = 0; idx < n; idx++) {
 		int16_t i = d[idx*2];
 		int16_t q = d[idx*2+1];
 		//std::cout << i << " " << q << std::endl;
@@ -120,13 +120,13 @@ anysoap::PolyDecimator *gDecim;
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void AnysoapRxCallback(int16_t* d, int n);
+	virtual void AnysoapRxCallback(int16_t* d, size_t n);
 };
 
-void TestRxHandler::AnysoapRxCallback(int16_t* d, int n)
+void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n)
 {
 	static int print_ctr=0;
-	static int sample_ctr=0;
+	static size_t sample_ctr=0;
 	static auto start_time = std::chrono::steady_clock::now();
 	int16_t buf_dem[1024*16];
 	int16_t buf_mpx_baseband[1024*16];
@@ -190,8 +190,8 @@ int main(int argc, char *argv[])
 
 		anysoap::RxThread rx = anysoap::RxThread(1024*16);
 		//rx.SetCompensator();
-		rx.SetModulation(offtune_khz*1000.0/fs);
-		rx.SetDecimation(fs/fs_demod, anysoap::INPUT_BW_DIV_16); 
+		rx.SetFrequencyShift(offtune_khz*1000.0/fs);
+		rx.SetDecimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16); 
 		rx.Start(&sdr, &rxCallBack);
 
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));

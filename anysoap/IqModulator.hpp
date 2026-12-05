@@ -8,7 +8,8 @@
 //
 // IqModulator
 //
-// Rotates input spectrum by a fixed amount, specified as frequency value divided by sampling rate
+// Rotates input spectrum by a fixed amount, specified as frequency value divided by sampling rate.
+// Positive values shift the spectrum up in frequency (multiply by e^{+j2*pi*f*n}).
 //
 
 namespace anysoap {

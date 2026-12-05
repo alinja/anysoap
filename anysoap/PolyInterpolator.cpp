@@ -60,6 +60,7 @@ static size_t ceil_exp2(size_t val) {
 	return static_cast<int16_t>(value);
 }*/
 
+// interpolation ratio is defined by decimationRatio_q28 as "decimation ratio from output to input"
 PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBits)
 	: m_decim_ratio_q28(decimationRatio_q28)
 	, m_phase_bits(phaseBits)
@@ -72,7 +73,7 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 	std::vector<int16_t> linearCoeffs;
 	m_interp_ratio_q28 = 0x40000000;
 	//double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
-	int mode = 1;
+	int mode = 1; // TODO interface for fine-tuning the filter
 	if(mode) {
 		double cutoff = 1.0;
 		size_t tapsPerPhase = 32;  // 85% oupt BW, ~80dB stopband attn
@@ -126,6 +127,7 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 	m_ring_mask = requiredElements - 1;
 }
 
+// For fast fine-tuning without filter update
 void PolyInterpolator::TuneDecimationRatio(uint32_t decimationRatio_q28)
 {
 	m_decim_ratio_q28 = decimationRatio_q28;

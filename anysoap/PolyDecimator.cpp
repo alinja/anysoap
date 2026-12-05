@@ -125,6 +125,7 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	m_ring_mask = requiredElements - 1;
 }
 
+// For fast fine-tuning without filter update
 void PolyDecimator::TuneDecimationRatio(uint32_t decimationRatio_q28)
 {
 	m_decim_ratio_q28 = decimationRatio_q28;

@@ -33,9 +33,9 @@ static inline int16_t saturate_to_int16(int64_t value) {
 	return static_cast<int16_t>(value);
 }
 
-static void inline deinterleave_vector(int16_t* in, int16_t* io, int16_t* qo, int n)
+static void inline deinterleave_vector(int16_t* in, int16_t* io, int16_t* qo, size_t n)
 {
-	for(int i=0; i<n; i++) {
+	for(size_t i=0; i<n; i++) {
 		int16_t i_val = in[i*2+0];
 		int16_t q_val = in[i*2+1];
 		io[i] = i_val;
@@ -43,9 +43,9 @@ static void inline deinterleave_vector(int16_t* in, int16_t* io, int16_t* qo, in
 	}
 }	
 
-static void inline interleave_vector(int16_t* ii, int16_t* qi, int16_t* out, int n)
+static void inline interleave_vector(int16_t* ii, int16_t* qi, int16_t* out, size_t n)
 {
-	for(int i=0; i<n; i++) {
+	for(size_t i=0; i<n; i++) {
 		int16_t i_val = ii[i];
 		int16_t q_val = qi[i];
 		out[i*2+0] = i_val;

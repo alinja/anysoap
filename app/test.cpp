@@ -94,10 +94,10 @@ static void fft_print(int16_t* d, int n)
 
 
 }
-static void sum_print(int16_t* d, int n)
+static void sum_print(int16_t* d, size_t n)
 {
 	int64_t sum = 0;
-	for(int idx = 0; idx < n; idx++) {
+	for(size_t idx = 0; idx < n; idx++) {
 		int16_t i = d[idx*2];
 		int16_t q = d[idx*2+1];
 		//std::cout << i << " " << q << std::endl;
@@ -113,13 +113,13 @@ static void sum_print(int16_t* d, int n)
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void AnysoapRxCallback(int16_t* d, int n);
+	virtual void AnysoapRxCallback(int16_t* d, size_t n);
 };
 
-void TestRxHandler::AnysoapRxCallback(int16_t* d, int n)
+void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n)
 {
 	static int print_ctr=0;
-	static int sample_ctr=0;
+	static size_t sample_ctr=0;
 	static auto start_time = std::chrono::steady_clock::now();
 
 	//std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -169,11 +169,11 @@ int main(int argc, char *argv[])
 		// Rxthread organizes the sample processing in RX direction
 		anysoap::RxThread rx = anysoap::RxThread();
 		rx.SetCompensator();
-		rx.SetDecimation(2.0/0.2); //default INPUT_BW_DIV_16
-		//rx.SetDecimationHb(8, anysoap::INPUT_BW_DIV_16); rx.SetDecimationPoly(0x14070000);
-		//rx.SetDecimationHb(4, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0x28700000);
-		//rx.SetDecimationHb(2, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0x50300000);
-		//rx.SetDecimationHb(1, anysoap::INPUT_BW_DIV_8); rx.SetDecimationPoly(0xa0700000);
+		rx.SetDecimation(2.0/0.2); //default UsableBw::InFsDiv16
+		//rx.SetDecimationHb(8, anysoap::UsableBw::InFsDiv16); rx.SetDecimationPoly(0x14070000);
+		//rx.SetDecimationHb(4, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x28700000);
+		//rx.SetDecimationHb(2, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x50300000);
+		//rx.SetDecimationHb(1, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0xa0700000);
 		
 		rx.Start(&sdr, &rxCallBack);
 

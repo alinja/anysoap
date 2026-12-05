@@ -134,14 +134,14 @@ int Soapy::StartRx()
 	return 1;
 }
 
-static void test_signal(int16_t* d, int n)
+static void test_signal(int16_t* d, size_t n)
 {
 	const bool test_sin = 0;
 	if(test_sin) {
 		static int sctr = 0;
 		static double phase = 0;
 		double f_per_fs = 0;
-		for(int i=0; i<n; i++) {
+		for(size_t i=0; i<n; i++) {
 			f_per_fs = 0.00107+0.00000002*sctr;
 			//f_per_fs = 0.007;
 			d[i*2+0] = 20000 * cos(phase);
@@ -158,7 +158,7 @@ static void test_signal(int16_t* d, int n)
 
 	const bool test_imp = 0;
 	if(test_imp) {
-		for(int i=0; i<n; i++) {
+		for(size_t i=0; i<n; i++) {
 			d[i*2+0] = 0;
 			d[i*2+1] = 0;
 		}
@@ -168,7 +168,7 @@ static void test_signal(int16_t* d, int n)
 }
 
 //Waits for n samples to arrive or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1020/2040/4080 depending on latency param . overflow?
-int Soapy::ReadRxBlocking(int16_t* d, int n, int timeout_us)
+int Soapy::ReadRxBlocking(int16_t* d, size_t n, int timeout_us)
 {
 	std::lock_guard<std::mutex> lock(m_mtxRx);
 
@@ -316,7 +316,7 @@ int Soapy::StartTx()
 }
 
 //writes to tx buffer if al buffers are full, block until there is spce or timeout in case of timout nothing written. device driver writes in chunks todevice. underflow
-int Soapy::WriteTxBlocking(int16_t* d, int n, int timeout_us)
+int Soapy::WriteTxBlocking(int16_t* d, size_t n, int timeout_us)
 {
 	std::lock_guard<std::mutex> lock(m_mtxTx);
 
@@ -326,7 +326,7 @@ int Soapy::WriteTxBlocking(int16_t* d, int n, int timeout_us)
 	int flags;
 	void *buffs[] = {d};
 	ret = m_sdr->writeStream(m_txStream, buffs, n, flags, timeNs, timeout_us);
-	if (ret != n) {
+	if (ret < 0 || static_cast<size_t>(ret) != n) {
 		if(ret == -7 )
 			std::cerr << "SOAPY_SDR_UNDERFLOW" << std::endl;
 		else if(ret == -1 ) {
