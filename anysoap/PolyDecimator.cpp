@@ -73,7 +73,7 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
 	int mode = 1;
 	if(mode) {
-		double cutoff = 1.0/decimRatio;
+		double cutoff = 0.962/decimRatio;
 		size_t tapsPerPhase = 32*decimRatio;  // 85% oupt BW, ~80dB stopband attn
 		linearCoeffs = generatePolyphaseCoeffs(m_num_phases, tapsPerPhase, cutoff/2);
 		m_output_bit_shift = 15;

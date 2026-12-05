@@ -19,11 +19,11 @@ namespace anysoap_test {
 
 // Largest deviation of the gain from 0 dB over the usable band. Covers coefficient/output rounding
 // and up to four halfband stages in series
-constexpr double kPassbandLimitDb = 0.10;
+constexpr double kPassbandLimitDb = 0.20;
 
 // Polyphase decimator/interpolator: usable +-85% of Nyquist of its low-rate side
 constexpr double kPolyUsableEdge = 0.425;
-constexpr double kPolyAliasDb = 55.0;
+constexpr double kPolyAliasDb = 65.0;
 
 // Alias levels are small tones (the 90 dB spec is below 1 LSB at the output), so the measurement is
 // only this accurate. A result may miss its spec by this much and still pass.

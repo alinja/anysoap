@@ -10,7 +10,7 @@ using namespace anysoap_test;
 
 namespace {
 
-const double kRatios[] = {2.0, 3.7, 5.0, 8.0, 16.0};
+const double kRatios[] = {2.0, 3.7, 5.01, 8.0, 9.71, 15.1, 39.7};
 
 }
 

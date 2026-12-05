@@ -33,7 +33,7 @@ std::vector<RxCase> halfbandCases()
 
 std::vector<RxCase> polyphaseCases()
 {
-	return {rxPoly(1.5), rxPoly(2.0), rxPoly(3.7), rxPoly(5.0), rxPoly(8.0), rxPoly(12.0)};
+	return {rxPoly(1.5), rxPoly(2.0), rxPoly(3.7), rxPoly(5.0), rxPoly(5.7), rxPoly(7.73), rxPoly(8.0)};
 }
 
 // SetDecimation(ratio, bw): up to 8 polyphase only, above that halfband stages (bw matters) in front

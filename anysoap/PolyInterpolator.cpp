@@ -75,7 +75,7 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 	//double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
 	int mode = 1; // TODO interface for fine-tuning the filter
 	if(mode) {
-		double cutoff = 1.0;
+		double cutoff = 0.963;
 		size_t tapsPerPhase = 32;  // 85% oupt BW, ~80dB stopband attn
 		linearCoeffs = generatePolyphaseCoeffs(m_num_phases, tapsPerPhase, cutoff/2);
 		m_output_bit_shift = 15;

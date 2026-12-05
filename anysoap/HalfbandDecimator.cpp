@@ -47,7 +47,7 @@ static size_t ceil_exp2(size_t val) {
 }
 
 
-HalfbandDecimator::HalfbandDecimator()
+HalfbandDecimator::HalfbandDecimator(HbMode mode)
 {
 	m_output_bit_shift = 15;
 	m_ring_wridx = 0;
@@ -55,7 +55,7 @@ HalfbandDecimator::HalfbandDecimator()
 	m_prev_i2 = 0;
 	m_prev_q1 = 0;
 	m_prev_q2 = 0;
-	SetMode(HbMode::InFsDiv8_Att65dB);
+	SetMode(mode);
 }
 
 void HalfbandDecimator::SetMode(HbMode mode)

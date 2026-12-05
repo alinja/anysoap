@@ -17,7 +17,7 @@ enum class HbMode {
 
 class HalfbandDecimator {
 public:
-	HalfbandDecimator();
+	HalfbandDecimator(HbMode mode);
 	//void SetMode(int mode);
 	void SetMode(HbMode mode);
 
