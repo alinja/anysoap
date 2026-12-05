@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ANYSOAP_ALSA_THREAD_HPP
+#define ANYSOAP_ALSA_THREAD_HPP
 
 #include <alsa/asoundlib.h>
 #include <vector>
@@ -36,3 +37,4 @@ private:
     std::mutex m_bufferMutex;
     std::condition_variable m_cv;
 };
+#endif // ANYSOAP_ALSA_THREAD_HPP

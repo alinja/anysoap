@@ -1,5 +1,5 @@
-#ifndef UTILS_HPP
-#define UTILS_HPP
+#ifndef ANYSOAP_UTILS_HPP
+#define ANYSOAP_UTILS_HPP
 #include <iostream>
 #include <fstream>
 
@@ -112,4 +112,4 @@ static inline bool save_iq_int16_to_octave(const std::string& filename, const in
     return true;
 }
 
-#endif
+#endif // ANYSOAP_UTILS_HPP

@@ -1,5 +1,5 @@
-#ifndef SOAPY_HPP
-#define SOAPY_HPP
+#ifndef ANYSOAP_SOAPY_HPP
+#define ANYSOAP_SOAPY_HPP
 #include <SoapySDR/Device.hpp>
 #include <stdint.h>
 #include <mutex>
@@ -84,4 +84,4 @@ private:
 	std::atomic<bool> m_tx_active{false};
 };
 }
-#endif // SOAPY_HPP
+#endif // ANYSOAP_SOAPY_HPP

@@ -1,5 +1,5 @@
-#ifndef IQ_NCO_CONVERTER_HPP
-#define IQ_NCO_CONVERTER_HPP
+#ifndef ANYSOAP_IQ_MODULATOR_HPP
+#define ANYSOAP_IQ_MODULATOR_HPP
 
 #include <vector>
 #include <cstdint>
@@ -33,4 +33,4 @@ private:
 };
 
 }
-#endif // IQ_NCO_CONVERTER_HPP
+#endif // ANYSOAP_IQ_MODULATOR_HPP

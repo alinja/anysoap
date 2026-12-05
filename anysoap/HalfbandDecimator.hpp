@@ -1,5 +1,5 @@
-#ifndef HALFBAND_DECIMATOR_HPP
-#define HALFBAND_DECIMATOR_HPP
+#ifndef ANYSOAP_HALFBAND_DECIMATOR_HPP
+#define ANYSOAP_HALFBAND_DECIMATOR_HPP
 
 #include <vector>
 #include <cstdint>
@@ -46,4 +46,4 @@ private:
 	int16_t m_prev_q2;
 };
 }
-#endif // HALFBAND_DECIMATOR_HPP
+#endif // ANYSOAP_HALFBAND_DECIMATOR_HPP

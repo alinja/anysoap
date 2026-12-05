@@ -1,5 +1,5 @@
-#ifndef FM_DEMODULATOR_HPP
-#define FM_DEMODULATOR_HPP
+#ifndef ANYSOAP_FM_DEMODULATOR_HPP
+#define ANYSOAP_FM_DEMODULATOR_HPP
 
 #include <vector>
 #include <cstdint>
@@ -26,4 +26,4 @@ private:
 	int16_t m_prev_q;
 };
 
-#endif // FM_DEMODULATOR_HPP
+#endif // ANYSOAP_FM_DEMODULATOR_HPP

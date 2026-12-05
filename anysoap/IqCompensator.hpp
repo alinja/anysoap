@@ -1,5 +1,5 @@
-#ifndef IQ_COMPENSATOR_HPP
-#define IQ_COMPENSATOR_HPP
+#ifndef ANYSOAP_IQ_COMPENSATOR_HPP
+#define ANYSOAP_IQ_COMPENSATOR_HPP
 
 #include <vector>
 #include <cstdint>
@@ -26,4 +26,4 @@ private:
 };
 
 }
-#endif // IQ_COMPENSATOR_HPP
+#endif // ANYSOAP_IQ_COMPENSATOR_HPP

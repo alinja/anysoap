@@ -1,5 +1,5 @@
-#ifndef FM_RADIO_MPX_DECODER_HPP
-#define FM_RADIO_MPX_DECODER_HPP
+#ifndef ANYSOAP_FM_RADIO_MPX_DECODER_HPP
+#define ANYSOAP_FM_RADIO_MPX_DECODER_HPP
 
 #include <vector>
 #include <cstdint>
@@ -21,4 +21,4 @@ private:
 	int16_t m_prev_q;
 };
 
-#endif // FM_RADIO_MPX_DECODER_HPP
+#endif // ANYSOAP_FM_RADIO_MPX_DECODER_HPP

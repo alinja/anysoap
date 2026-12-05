@@ -1,5 +1,5 @@
-#ifndef POLYPHASE_IQ_DECIMATOR_HPP
-#define POLYPHASE_IQ_DECIMATOR_HPP
+#ifndef ANYSOAP_POLY_DECIMATOR_HPP
+#define ANYSOAP_POLY_DECIMATOR_HPP
 
 #include <vector>
 #include <cstdint>
@@ -54,4 +54,4 @@ private:
 };
 
 }
-#endif // POLYPHASE_IQ_DECIMATOR_HPP
+#endif // ANYSOAP_POLY_DECIMATOR_HPP

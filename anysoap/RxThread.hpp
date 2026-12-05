@@ -1,5 +1,5 @@
-#ifndef AS_RX_THREAD_HPP
-#define AS_RX_THREAD_HPP
+#ifndef ANYSOAP_RX_THREAD_HPP
+#define ANYSOAP_RX_THREAD_HPP
 #include <thread>
 #include <atomic>
 
@@ -84,4 +84,4 @@ private:
 
 }
 
-#endif // AS_RX_THREAD_HPP
+#endif // ANYSOAP_RX_THREAD_HPP
