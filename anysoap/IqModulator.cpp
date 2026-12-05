@@ -24,7 +24,7 @@ IqModulator::IqModulator(double freq_normalized, int phase_bits)
 IqModulator::~IqModulator()
 {
 	if(m_sincos_lut)
-		delete m_sincos_lut;
+		delete[] m_sincos_lut;
 }
 
 size_t IqModulator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)

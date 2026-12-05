@@ -11,6 +11,9 @@
 //
 // ReadRxBlocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1280/2040/4080 depending on latency param 
 //
+// Reading, writing and buffer access throw std::runtime_error when the device is not open or the stream is not set up
+// (or was closed), instead of touching a missing device.
+//
 
 namespace anysoap {
 	
@@ -71,6 +74,9 @@ public:
 	bool isTxActive() const { return m_tx_active.load(); }
 
 private:
+	// Throw std::runtime_error unless the device is open and the stream is set up. Caller holds the stream mutex.
+	void requireRxStream() const;
+	void requireTxStream() const;
 
 	std::mutex m_mtx;
 	std::mutex m_mtxRx;

@@ -245,10 +245,18 @@ void TxThread::TuneDecimation(uint32_t decimationRatio_q28)
 */
 void TxThread::Start(Soapy *soapy, TxCallbackIf* cb)
 {
+	if(!soapy) {
+		throw std::invalid_argument("TxThread::Start: soapy is null");
+	}
+	if(!cb) {
+		throw std::invalid_argument("TxThread::Start: callback is null");
+	}
+
 	std::lock_guard<std::mutex> lock(m_mtx);
 	if(m_soapy) {
 		throw std::runtime_error("Already started");
 	}
+	m_stop_flag = false; // Stop() leaves it set, so a restart needs it cleared
 	m_soapy = soapy;
 	m_cb = cb;
 	m_worker = std::thread(&TxThread::workerFunction, this);
@@ -306,7 +314,26 @@ void TxThread::Stop()
 	m_cb = 0;
 }
 
+// Entry point of the worker thread. An exception must never leave a thread (it would terminate the
+// process), so failures such as a stream that was not set up, a refused activation or a device closed
+// under the running thread end the worker here. They are reported on stderr, and Stop() still joins.
 void TxThread::workerFunction()
+{
+	try {
+		workerLoop();
+	}
+	catch (const std::exception& ex) {
+		std::cerr << "TxThread: worker stopped: " << ex.what() << std::endl;
+	}
+	catch (...) {
+		std::cerr << "TxThread: worker stopped: unknown error" << std::endl;
+	}
+
+	// Leave the stream inactive when the loop ended by an error. Harmless when it already was stopped.
+	m_soapy->StopTx();
+}
+
+void TxThread::workerLoop()
 {
 	const int blocking = 1; //zero copy helps <10% on harckrf, rtlsdr
 	//size_t handle;
@@ -363,7 +390,6 @@ void TxThread::workerFunction()
 		}
 
 		if(m_iq_mod) {
-			std::cerr << "m_iq_mod: " << std::endl;
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
 			buf_len = m_iq_mod->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 		}
@@ -390,8 +416,6 @@ void TxThread::workerFunction()
 			//m_soapy->RelRxBuffer(handle);
 		}
 	}
-
-	m_soapy->StopTx();
 }
 
 }

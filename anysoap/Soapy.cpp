@@ -23,6 +23,29 @@ Soapy::~Soapy()
 	CloseAll();
 }
 
+// Callers hold m_mtxRx / m_mtxTx, which also protect the stream pointers. CloseAll() closes the
+// streams (clearing the pointers) before it releases the device, so a stream that is still set up
+// implies a device that is still open.
+void Soapy::requireRxStream() const
+{
+	if(!m_sdr) {
+		throw std::runtime_error("SDR not set up");
+	}
+	if(!m_rxStream) {
+		throw std::runtime_error("RX stream not set up");
+	}
+}
+
+void Soapy::requireTxStream() const
+{
+	if(!m_sdr) {
+		throw std::runtime_error("SDR not set up");
+	}
+	if(!m_txStream) {
+		throw std::runtime_error("TX stream not set up");
+	}
+}
+
 int Soapy::OpenDeviceStr(std::string devicestr)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
@@ -171,6 +194,7 @@ static void test_signal(int16_t* d, size_t n)
 int Soapy::ReadRxBlocking(int16_t* d, size_t n, int timeout_us)
 {
 	std::lock_guard<std::mutex> lock(m_mtxRx);
+	requireRxStream();
 
 	// Read some samples
 	int ret;
@@ -199,6 +223,7 @@ int Soapy::ReadRxBlocking(int16_t* d, size_t n, int timeout_us)
 int Soapy::AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us)
 {
 	std::lock_guard<std::mutex> lock(m_mtxRx);
+	requireRxStream();
 
 	// Read some samples
 	int ret;
@@ -225,6 +250,7 @@ int Soapy::AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us)
 int Soapy::RelRxBuffer(size_t handle)
 {
 	std::lock_guard<std::mutex> lock(m_mtxRx);
+	requireRxStream();
 
 	m_sdr->releaseReadBuffer(m_rxStream, handle);
 
@@ -319,6 +345,7 @@ int Soapy::StartTx()
 int Soapy::WriteTxBlocking(int16_t* d, size_t n, int timeout_us)
 {
 	std::lock_guard<std::mutex> lock(m_mtxTx);
+	requireTxStream();
 
 	// Read some samples
 	int ret;

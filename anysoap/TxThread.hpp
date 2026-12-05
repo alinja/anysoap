@@ -21,6 +21,13 @@
 // * IQ demodulation
 // * Polyphase interpolation with Halfband pre-filters
 //
+// Lifecycle:
+// * Start() throws std::invalid_argument for a null Soapy or callback, and std::runtime_error if already started.
+// * Stop() joins the worker and releases all configured processing stages, so configure again before restarting.
+//   The thread can be started again after Stop().
+// * Errors inside the worker (stream not set up, activation refused, device closed under the running thread)
+//   end the worker and are reported on stderr; Stop() still works. Stop the thread before closing the device.
+//
 #include "RxThread.hpp"
 
 namespace anysoap {
@@ -50,6 +57,7 @@ public:
 
 private:
 	void workerFunction();
+	void workerLoop();
 
 	std::mutex m_mtx;
 	std::thread m_worker;

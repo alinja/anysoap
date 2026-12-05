@@ -17,8 +17,10 @@ RxThread::RxThread(size_t block_size) :
 	m_dec_poly1 = 0;
 	m_comp = 0;
 	m_iq_mod = 0;
+	m_test0 = 0;
 
 	m_hbDecimateStages = 0;
+	m_decimationRatio_q28 = 0x10000000;
 	m_readBlockSize = block_size;
 	m_readTimeOut = 100000;
 	
@@ -85,6 +87,8 @@ void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 		delete m_decH0;
 		m_decH0 = 0;
 	}
+	// The stages are gone: if the setup below throws, the worker must not be left using them
+	m_hbDecimateStages = 0;
 	
 	if(ratio == 1) { // none
 		m_hbDecimateStages = 0;
@@ -270,10 +274,18 @@ void RxThread::TuneDecimation(uint32_t decimationRatio_q28)
 
 void RxThread::Start(Soapy *soapy, RxCallbackIf* cb)
 {
+	if(!soapy) {
+		throw std::invalid_argument("RxThread::Start: soapy is null");
+	}
+	if(!cb) {
+		throw std::invalid_argument("RxThread::Start: callback is null");
+	}
+
 	std::lock_guard<std::mutex> lock(m_mtx);
 	if(m_soapy) {
 		throw std::runtime_error("Already started");
 	}
+	m_stop_flag = false; // Stop() leaves it set, so a restart needs it cleared
 	m_soapy = soapy;
 	m_cb = cb;
 	m_worker = std::thread(&RxThread::workerFunction, this);
@@ -331,7 +343,26 @@ void RxThread::Stop()
 	m_cb = 0;
 }
 
+// Entry point of the worker thread. An exception must never leave a thread (it would terminate the
+// process), so failures such as a stream that was not set up, a refused activation or a device closed
+// under the running thread end the worker here. They are reported on stderr, and Stop() still joins.
 void RxThread::workerFunction()
+{
+	try {
+		workerLoop();
+	}
+	catch (const std::exception& ex) {
+		std::cerr << "RxThread: worker stopped: " << ex.what() << std::endl;
+	}
+	catch (...) {
+		std::cerr << "RxThread: worker stopped: unknown error" << std::endl;
+	}
+
+	// Leave the stream inactive when the loop ended by an error. Harmless when it already was stopped.
+	m_soapy->StopRx();
+}
+
+void RxThread::workerLoop()
 {
 	const int blocking = 1; //zero copy helps <10% on harckrf, rtlsdr
 	size_t handle;
@@ -424,8 +455,6 @@ void RxThread::workerFunction()
 			m_soapy->RelRxBuffer(handle);
 		}
 	}
-
-	m_soapy->StopRx();
 }
 
 }
