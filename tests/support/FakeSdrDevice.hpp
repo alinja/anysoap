@@ -1,0 +1,106 @@
+#ifndef ANYSOAP_TEST_FAKE_SDR_DEVICE_HPP
+#define ANYSOAP_TEST_FAKE_SDR_DEVICE_HPP
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <cstddef>
+#include <mutex>
+#include <vector>
+
+#include <SoapySDR/Device.hpp>
+
+//
+// In-process fake SoapySDR device, registered as driver "fake".
+//
+// Open it with anysoap::Soapy("driver=fake"). Behaviour is controlled thru the shared FakeSdrState,
+// which tests should reset() before use. All state access is locked, because the RX/TX worker threads
+// call readStream()/writeStream().
+//
+// RX has two sources:
+//   * preloaded samples (rx_samples): handed out once, then reads time out like a device with no data
+//   * an endless tone (rx_tone_enabled): every read is filled, paced by a short sleep
+//
+// TX: everything written is accepted and counted in tx_total. The first tx_capture_limit samples are
+// stored in tx_capture. Once tx_pace_after samples were written, each write additionally sleeps ~1 ms
+// (like backpressure from a real device) so a free-running TX thread cannot flood memory while the
+// test is still reacting. Nothing is ever dropped, so counts stay exact.
+//
+
+namespace anysoap_test {
+
+struct FakeSdrState {
+	std::mutex mtx;
+	std::condition_variable tx_cv;       // notified on every TX write
+	std::condition_variable rx_cv;       // notified on every RX read that returned samples
+
+	// RX
+	std::vector<int16_t> rx_samples;     // interleaved CS16, preloaded by test
+	size_t rx_pos = 0;                   // in samples
+	size_t rx_max_request = 0;           // largest numElems asked of readStream, in samples
+	bool rx_tone_enabled = false;        // endless tone instead of the preloaded samples
+	double rx_tone_f = 0.0;              // cycles/sample
+	double rx_tone_amp = 0.0;
+	double rx_tone_phase = 0.0;
+
+	// TX
+	std::vector<int16_t> tx_capture;     // interleaved CS16, first tx_capture_limit samples
+	size_t tx_capture_limit = SIZE_MAX;  // in samples
+	size_t tx_total = 0;                 // all samples written, in samples
+	size_t tx_pace_after = SIZE_MAX;     // in samples
+	size_t tx_write_calls = 0;
+	size_t tx_max_write = 0;             // largest single write, in samples
+
+	int rx_ret_override = 0;             // reserved: inject timeout/short/error
+	int tx_ret_override = 0;             // reserved: inject underflow/short
+
+	// Make activateStream() fail, as a device that cannot start streaming would
+	std::atomic<bool> fail_activate_rx{false};
+	std::atomic<bool> fail_activate_tx{false};
+
+	std::atomic<int> rx_activations{0};
+	std::atomic<int> rx_deactivations{0};
+	std::atomic<int> tx_activations{0};
+	std::atomic<int> tx_deactivations{0};
+	std::atomic<bool> rx_closed{false};
+	std::atomic<bool> tx_closed{false};
+
+	void reset();
+
+	// Forgets what TX captured and counted so far, e.g. between runs of the same test
+	void clearTx();
+
+	// Waits until at least n complex samples were written to TX
+	bool waitForTxSamples(size_t n, std::chrono::milliseconds timeout);
+
+	// Waits until all preloaded RX samples were handed to the reader. The reader's current loop
+	// iteration (processing + callback) completes before its thread can exit, so stopping the
+	// RX thread after this returns guarantees everything was delivered.
+	bool waitForRxConsumed(std::chrono::milliseconds timeout);
+};
+
+FakeSdrState& fakeState();
+
+class FakeSdrDevice : public SoapySDR::Device {
+public:
+	FakeSdrDevice() = default;
+
+	SoapySDR::Stream* setupStream(const int direction, const std::string& format,
+		const std::vector<size_t>& channels = std::vector<size_t>(),
+		const SoapySDR::Kwargs& args = SoapySDR::Kwargs()) override;
+	void closeStream(SoapySDR::Stream* stream) override;
+	size_t getStreamMTU(SoapySDR::Stream* stream) const override;
+	int activateStream(SoapySDR::Stream* stream, const int flags = 0,
+		const long long timeNs = 0, const size_t numElems = 0) override;
+	int deactivateStream(SoapySDR::Stream* stream, const int flags = 0,
+		const long long timeNs = 0) override;
+	int readStream(SoapySDR::Stream* stream, void* const* buffs, const size_t numElems,
+		int& flags, long long& timeNs, const long timeoutUs = 100000) override;
+	int writeStream(SoapySDR::Stream* stream, const void* const* buffs, const size_t numElems,
+		int& flags, const long long timeNs = 0, const long timeoutUs = 100000) override;
+};
+
+}
+
+#endif // ANYSOAP_TEST_FAKE_SDR_DEVICE_HPP

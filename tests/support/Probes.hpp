@@ -1,0 +1,113 @@
+#ifndef ANYSOAP_TEST_PROBES_HPP
+#define ANYSOAP_TEST_PROBES_HPP
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <vector>
+
+#include "RxThread.hpp"
+#include "TxThread.hpp"
+#include "TestSignal.hpp"
+
+//
+// Light-weight callbacks for lifecycle tests, where streams run freely and only counts (and
+// sometimes the first few samples) matter. beginRun() resets the counters and must only be called
+// while the thread using the probe is stopped.
+//
+
+namespace anysoap_test {
+
+// RX callback that counts deliveries and keeps only the first capture_limit samples
+class RxProbe : public anysoap::RxCallbackIf {
+public:
+	void AnysoapRxCallback(int16_t* d, size_t n) override
+	{
+		{
+			std::lock_guard<std::mutex> lock(m_mtx);
+			const size_t have = m_head.size() / 2;
+			if (have < m_capture_limit) {
+				const size_t take = std::min(n, m_capture_limit - have);
+				m_head.insert(m_head.end(), d, d + take * 2);
+			}
+			m_samples += n;
+			m_callbacks++;
+		}
+		m_cv.notify_all();
+	}
+
+	void beginRun(size_t capture_limit = 0)
+	{
+		std::lock_guard<std::mutex> lock(m_mtx);
+		m_head.clear();
+		m_capture_limit = capture_limit;
+		m_samples = 0;
+		m_callbacks = 0;
+	}
+
+	bool waitForSamples(size_t n, std::chrono::milliseconds timeout)
+	{
+		std::unique_lock<std::mutex> lock(m_mtx);
+		return m_cv.wait_for(lock, timeout, [&] { return m_samples >= n; });
+	}
+
+	size_t samples() const { std::lock_guard<std::mutex> lock(m_mtx); return m_samples; }
+	size_t callbacks() const { std::lock_guard<std::mutex> lock(m_mtx); return m_callbacks; }
+	std::vector<int16_t> head() const { std::lock_guard<std::mutex> lock(m_mtx); return m_head; }
+
+private:
+	mutable std::mutex m_mtx;
+	std::condition_variable m_cv;
+	std::vector<int16_t> m_head;
+	size_t m_capture_limit = 0;
+	size_t m_samples = 0;
+	size_t m_callbacks = 0;
+};
+
+// TX callback producing a phase-continuous tone, always returning what was requested, counting calls
+class TxProbe : public anysoap::TxCallbackIf {
+public:
+	TxProbe(double f, double amp) : m_f(f), m_amp(amp) {}
+
+	size_t AnysoapTxCallback(int16_t* d, size_t n) override
+	{
+		makeTone(d, n, m_f, m_amp, m_phase);
+		{
+			std::lock_guard<std::mutex> lock(m_mtx);
+			m_samples += n;
+			m_calls++;
+		}
+		m_cv.notify_all();
+		return n;
+	}
+
+	void beginRun()
+	{
+		std::lock_guard<std::mutex> lock(m_mtx);
+		m_samples = 0;
+		m_calls = 0;
+	}
+
+	bool waitForSamples(size_t n, std::chrono::milliseconds timeout)
+	{
+		std::unique_lock<std::mutex> lock(m_mtx);
+		return m_cv.wait_for(lock, timeout, [&] { return m_samples >= n; });
+	}
+
+	size_t samples() const { std::lock_guard<std::mutex> lock(m_mtx); return m_samples; }
+	size_t calls() const { std::lock_guard<std::mutex> lock(m_mtx); return m_calls; }
+
+private:
+	mutable std::mutex m_mtx;
+	std::condition_variable m_cv;
+	double m_f;
+	double m_amp;
+	double m_phase = 0.0; // only touched by the TX thread
+	size_t m_samples = 0;
+	size_t m_calls = 0;
+};
+
+}
+
+#endif // ANYSOAP_TEST_PROBES_HPP
