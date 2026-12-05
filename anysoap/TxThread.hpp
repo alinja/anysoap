@@ -59,28 +59,28 @@ public:
 private:
 	void workerFunction();
 
-	std::mutex _mtx;
-	std::thread _worker;
-	std::atomic<bool> _stop_flag;
-	Soapy* _soapy;
-	uint32_t _decimationRatio_q28;
-	int _hbDecimateStages;
-	int _blockSize;
-	int _readTimeOut;
+	std::mutex m_mtx;
+	std::thread m_worker;
+	std::atomic<bool> m_stop_flag;
+	Soapy* m_soapy;
+	uint32_t m_decimationRatio_q28;
+	int m_hbDecimateStages;
+	int m_blockSize;
+	int m_readTimeOut;
 	
-	int16_t* _dec_buffer1;
-	int16_t* _dec_buffer0;
+	int16_t* m_dec_buffer1;
+	int16_t* m_dec_buffer0;
 
-	IqModulator* _iq_mod;
-	IqCompensator* _comp;
-	HalfbandDecimator* _decH3;
-	HalfbandDecimator* _decH2;
-	HalfbandDecimator* _decH1;
-	HalfbandDecimator* _decH0;
-	PolyDecimator* _dec_poly1;
-	PolyDecimator* _dec_poly0;
+	IqModulator* m_iq_mod;
+	IqCompensator* m_comp;
+	HalfbandDecimator* m_decH3;
+	HalfbandDecimator* m_decH2;
+	HalfbandDecimator* m_decH1;
+	HalfbandDecimator* m_decH0;
+	PolyDecimator* m_dec_poly1;
+	PolyDecimator* m_dec_poly0;
 	PolyInterpolator* m_int_poly0;
-	TxCallbackIf* _cb;
+	TxCallbackIf* m_cb;
 };
 
 }

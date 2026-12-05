@@ -10,9 +10,9 @@ namespace anysoap {
 
 Soapy::Soapy(std::string devicestr)
 {
-	_sdr = 0;
-	_rxStream = 0;
-	_txStream = 0;
+	m_sdr = 0;
+	m_rxStream = 0;
+	m_txStream = 0;
 	if(!devicestr.empty()) {
 		OpenDeviceStr(devicestr);
 	}
@@ -25,8 +25,8 @@ Soapy::~Soapy()
 
 int Soapy::OpenDeviceStr(std::string devicestr)
 {
-	std::lock_guard<std::mutex> lock(_mtx);
-	if(_sdr) {
+	std::lock_guard<std::mutex> lock(m_mtx);
+	if(m_sdr) {
 		throw std::runtime_error("Device already opened");
 	}
 	
@@ -35,14 +35,14 @@ int Soapy::OpenDeviceStr(std::string devicestr)
 		throw std::runtime_error("Cannot open device");
 	}
 	
-	_sdr = sdr;
+	m_sdr = sdr;
 	return 1;
 }
 
 int Soapy::AutoOpen(std::string driver)
 {
-	std::lock_guard<std::mutex> lock(_mtx);
-	if(_sdr) {
+	std::lock_guard<std::mutex> lock(m_mtx);
+	if(m_sdr) {
 		throw std::runtime_error("Device already opened");
 	}
 
@@ -77,7 +77,7 @@ int Soapy::AutoOpen(std::string driver)
 		throw std::runtime_error("Cannot open device");
 	}
 	
-	_sdr = sdr;
+	m_sdr = sdr;
 	return 1;
 }
 
@@ -89,18 +89,18 @@ int Soapy::SetupRx()
 
 int Soapy::SetupRx(SoapySDR::Kwargs streamArgs)
 {
-	//std::lock_guard<std::mutex> lock(_mtx);
-	std::lock_guard<std::mutex> lock(_mtxRx);
-	if(!_sdr) {
+	//std::lock_guard<std::mutex> lock(m_mtx);
+	std::lock_guard<std::mutex> lock(m_mtxRx);
+	if(!m_sdr) {
 		throw std::runtime_error("SDR not set up");
 	}
-	if(_rxStream) {
+	if(m_rxStream) {
 		throw std::runtime_error("Stream already set up");
 	}
 
 	// Stream setup
-	SoapySDR::Stream *rxStream = _sdr->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16, {0}, streamArgs);
-	//size_t bufferSamples = _sdr->getStreamMTU(rxStream);
+	SoapySDR::Stream *rxStream = m_sdr->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16, {0}, streamArgs);
+	//size_t bufferSamples = m_sdr->getStreamMTU(rxStream);
 	//std::cout << "StreamMTU size: " << bufferSamples << " samples" << std::endl;
 	
 	if (!rxStream) {
@@ -108,29 +108,29 @@ int Soapy::SetupRx(SoapySDR::Kwargs streamArgs)
 		throw std::runtime_error("Failed to setup stream!");
 		//return 0;
 	}
-	_rxStream = rxStream;
+	m_rxStream = rxStream;
 	return 1;
 }
 
 int Soapy::StartRx()
 {
-	std::lock_guard<std::mutex> lock(_mtxRx);
+	std::lock_guard<std::mutex> lock(m_mtxRx);
 
-	if(!_sdr) {
+	if(!m_sdr) {
 		throw std::runtime_error("SDR not set up");
 	}
-	if(!_rxStream) {
+	if(!m_rxStream) {
 		throw std::runtime_error("RX stream not set up");
 	}
-	if(_rx_active) {
+	if(m_rx_active) {
 		return 1; // already active
 	}
 
-	int ret = _sdr->activateStream(_rxStream);
+	int ret = m_sdr->activateStream(m_rxStream);
 	if (ret) {
 		throw std::runtime_error("Failed to activate RX stream!");
 	}
-	_rx_active = true;
+	m_rx_active = true;
 	return 1;
 }
 
@@ -170,14 +170,14 @@ static void test_signal(int16_t* d, int n)
 //Waits for n samples to arrive or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1020/2040/4080 depending on latency param . overflow?
 int Soapy::ReadRxBlocking(int16_t* d, int n, int timeout_us)
 {
-	std::lock_guard<std::mutex> lock(_mtxRx);
+	std::lock_guard<std::mutex> lock(m_mtxRx);
 
 	// Read some samples
 	int ret;
 	long long timeNs;
 	int flags;
 	void *buffs[] = {d};
-	ret = _sdr->readStream(_rxStream, buffs, n, flags, timeNs, timeout_us);
+	ret = m_sdr->readStream(m_rxStream, buffs, n, flags, timeNs, timeout_us);
 	if (ret < -1) {
 		if(ret == -4 )
 			std::cerr << "SOAPY_SDR_OVERFLOW" << std::endl;
@@ -198,14 +198,14 @@ int Soapy::ReadRxBlocking(int16_t* d, int n, int timeout_us)
 
 int Soapy::AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us)
 {
-	std::lock_guard<std::mutex> lock(_mtxRx);
+	std::lock_guard<std::mutex> lock(m_mtxRx);
 
 	// Read some samples
 	int ret;
 	long long timeNs;
 	int flags;
 
-	ret = _sdr->acquireReadBuffer(_rxStream, *handle, (const void **)d, flags, timeNs, timeout_us);
+	ret = m_sdr->acquireReadBuffer(m_rxStream, *handle, (const void **)d, flags, timeNs, timeout_us);
 	if (ret < -1) {
 		if(ret == -4 )
 			std::cerr << "SOAPY_SDR_OVERFLOW" << std::endl;
@@ -224,40 +224,40 @@ int Soapy::AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us)
 
 int Soapy::RelRxBuffer(size_t handle)
 {
-	std::lock_guard<std::mutex> lock(_mtxRx);
+	std::lock_guard<std::mutex> lock(m_mtxRx);
 
-	_sdr->releaseReadBuffer(_rxStream, handle);
+	m_sdr->releaseReadBuffer(m_rxStream, handle);
 
 	return 0;
 }
 
 void Soapy::StopRx()
 {
-	std::lock_guard<std::mutex> lock(_mtxRx);
+	std::lock_guard<std::mutex> lock(m_mtxRx);
 
-	if(!_sdr || !_rxStream) {
+	if(!m_sdr || !m_rxStream) {
 		return; // nothing to stop
 	}
-	if(!_rx_active) {
+	if(!m_rx_active) {
 		return; // not active, nothing to deactivate
 	}
 
-	_sdr->deactivateStream(_rxStream);
-	_rx_active = false;
+	m_sdr->deactivateStream(m_rxStream);
+	m_rx_active = false;
 }
 
 void Soapy::CloseRx()
 {
-	std::lock_guard<std::mutex> lock(_mtxRx);
+	std::lock_guard<std::mutex> lock(m_mtxRx);
 
-	if(_rx_active) {
-		_sdr->deactivateStream(_rxStream);
-		_rx_active = false;
+	if(m_rx_active) {
+		m_sdr->deactivateStream(m_rxStream);
+		m_rx_active = false;
 	}
 
-	if(_rxStream) {
-		_sdr->closeStream(_rxStream);
-		_rxStream = 0;
+	if(m_rxStream) {
+		m_sdr->closeStream(m_rxStream);
+		m_rxStream = 0;
 	}
 }
 
@@ -273,59 +273,59 @@ int Soapy::SetupTx()
 
 int Soapy::SetupTx(SoapySDR::Kwargs streamArgs)
 {
-	std::lock_guard<std::mutex> lock(_mtxTx);
-	if(!_sdr) {
+	std::lock_guard<std::mutex> lock(m_mtxTx);
+	if(!m_sdr) {
 		throw std::runtime_error("SDR not set up");
 	}
-	if(_txStream) {
+	if(m_txStream) {
 		throw std::runtime_error("Stream already set up");
 	}
 
 	// Stream setup
-	SoapySDR::Stream *txStream = _sdr->setupStream(SOAPY_SDR_TX, SOAPY_SDR_CS16, {0}, streamArgs);
-	//size_t bufferSamples = _sdr->getStreamMTU(txStream);
+	SoapySDR::Stream *txStream = m_sdr->setupStream(SOAPY_SDR_TX, SOAPY_SDR_CS16, {0}, streamArgs);
+	//size_t bufferSamples = m_sdr->getStreamMTU(txStream);
 	//std::cout << "StreamMTU size: " << bufferSamples << " samples" << std::endl;
 	
 	if (!txStream) {
 		throw std::runtime_error("Failed to setup stream!");
 	}
-	_txStream = txStream;
+	m_txStream = txStream;
 	return 1;
 }
 
 int Soapy::StartTx()
 {
-	std::lock_guard<std::mutex> lock(_mtxTx);
+	std::lock_guard<std::mutex> lock(m_mtxTx);
 
-	if(!_sdr) {
+	if(!m_sdr) {
 		throw std::runtime_error("SDR not set up");
 	}
-	if(!_txStream) {
+	if(!m_txStream) {
 		throw std::runtime_error("TX stream not set up");
 	}
-	if(_tx_active) {
+	if(m_tx_active) {
 		return 1; // already active
 	}
 
-	int ret = _sdr->activateStream(_txStream);
+	int ret = m_sdr->activateStream(m_txStream);
 	if (ret) {
 		throw std::runtime_error("Failed to activate TX stream!");
 	}
-	_tx_active = true;
+	m_tx_active = true;
 	return 1;
 }
 
 //writes to tx buffer if al buffers are full, block until there is spce or timeout in case of timout nothing written. device driver writes in chunks todevice. underflow
 int Soapy::WriteTxBlocking(int16_t* d, int n, int timeout_us)
 {
-	std::lock_guard<std::mutex> lock(_mtxTx);
+	std::lock_guard<std::mutex> lock(m_mtxTx);
 
 	// Read some samples
 	int ret;
 	long long timeNs = 0;
 	int flags;
 	void *buffs[] = {d};
-	ret = _sdr->writeStream(_txStream, buffs, n, flags, timeNs, timeout_us);
+	ret = m_sdr->writeStream(m_txStream, buffs, n, flags, timeNs, timeout_us);
 	if (ret != n) {
 		if(ret == -7 )
 			std::cerr << "SOAPY_SDR_UNDERFLOW" << std::endl;
@@ -344,32 +344,32 @@ int Soapy::WriteTxBlocking(int16_t* d, int n, int timeout_us)
 
 void Soapy::StopTx()
 {
-	std::lock_guard<std::mutex> lock(_mtxTx);
+	std::lock_guard<std::mutex> lock(m_mtxTx);
 
-	if(!_sdr || !_txStream) {
+	if(!m_sdr || !m_txStream) {
 		return; // nothing to stop
 	}
-	if(!_tx_active) {
+	if(!m_tx_active) {
 		return; // not active, nothing to deactivate
 	}
 
-	_sdr->deactivateStream(_txStream);
-	_tx_active = false;
+	m_sdr->deactivateStream(m_txStream);
+	m_tx_active = false;
 }
 
 void Soapy::CloseTx()
 {
 	
-	std::lock_guard<std::mutex> lock(_mtxTx);
+	std::lock_guard<std::mutex> lock(m_mtxTx);
 
-	if(_tx_active) {
-		_sdr->deactivateStream(_txStream);
-		_tx_active = false;
+	if(m_tx_active) {
+		m_sdr->deactivateStream(m_txStream);
+		m_tx_active = false;
 	}
 
-	if(_txStream) {
-		_sdr->closeStream(_txStream);
-		_txStream = 0;
+	if(m_txStream) {
+		m_sdr->closeStream(m_txStream);
+		m_txStream = 0;
 	}
 }
 
@@ -385,11 +385,11 @@ void Soapy::CloseAll()
 	CloseRx();
 	CloseTx();
 
-	std::lock_guard<std::mutex> lock(_mtx);
+	std::lock_guard<std::mutex> lock(m_mtx);
 
-	if(_sdr) {
-		SoapySDR::Device::unmake(_sdr);
-		_sdr = 0;
+	if(m_sdr) {
+		SoapySDR::Device::unmake(m_sdr);
+		m_sdr = 0;
 	}
 }
 

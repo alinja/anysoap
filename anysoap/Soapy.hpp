@@ -8,8 +8,8 @@
 //
 // Wrapper of a SoapySDR device. Device string can be used to configure the device
 //
-// ReadRxBlocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1020/2040/4080 depending on latency param 
 //
+// ReadRxBlocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1280/2040/4080 depending on latency param 
 //
 
 namespace anysoap {
@@ -17,16 +17,16 @@ namespace anysoap {
 //Locks mutex in constructor, releases in destructor after sdr is referenced via ->
 class LockedAccess {
 public:
-	LockedAccess(std::mutex& m, SoapySDR::Device& d) : _lock(m), _sdr(d) {}
+	LockedAccess(std::mutex& m, SoapySDR::Device& d) : m_lock(m), m_sdr(d) {}
 	LockedAccess(const LockedAccess&) = delete;
 	LockedAccess& operator=(const LockedAccess&) = delete;
 	LockedAccess(LockedAccess&&) = delete;
 	LockedAccess& operator=(LockedAccess&&) = delete;
 
-	SoapySDR::Device* operator->() { return &_sdr; }
+	SoapySDR::Device* operator->() { return &m_sdr; }
 private:
-	std::unique_lock<std::mutex> _lock;
-	SoapySDR::Device& _sdr;
+	std::unique_lock<std::mutex> m_lock;
+	SoapySDR::Device& m_sdr;
 };
 
 
@@ -42,10 +42,10 @@ public:
 	//int SetOpenedDevice(SoapySDR::Device* sdr);
 	
 	LockedAccess Locked() { 
-		if(!_sdr) {
+		if(!m_sdr) {
 			throw std::runtime_error("SDR not set up");
 		}
-		return LockedAccess(_mtx, *_sdr);
+		return LockedAccess(m_mtx, *m_sdr);
 	}
 	
 	int SetupRx();
@@ -67,21 +67,21 @@ public:
 	void CloseAll();
 
 
-	bool isRxActive() const { return _rx_active.load(); }
-	bool isTxActive() const { return _tx_active.load(); }
+	bool isRxActive() const { return m_rx_active.load(); }
+	bool isTxActive() const { return m_tx_active.load(); }
 
 private:
 
-	std::mutex _mtx;
-	std::mutex _mtxRx;
-	std::mutex _mtxTx;
+	std::mutex m_mtx;
+	std::mutex m_mtxRx;
+	std::mutex m_mtxTx;
 	
-	SoapySDR::Device *_sdr;
-	SoapySDR::Stream *_rxStream;
-	SoapySDR::Stream *_txStream;
+	SoapySDR::Device *m_sdr;
+	SoapySDR::Stream *m_rxStream;
+	SoapySDR::Stream *m_txStream;
 
-	std::atomic<bool> _rx_active{false};
-	std::atomic<bool> _tx_active{false};
+	std::atomic<bool> m_rx_active{false};
+	std::atomic<bool> m_tx_active{false};
 };
 }
 #endif // SOAPY_HPP
