@@ -60,7 +60,8 @@ private:
 	void workerFunction();
 	void workerLoop();
 
-	std::mutex m_mtx;
+	std::mutex m_mtx;          //protects processing states
+	std::mutex m_mtx_thread;   //protects thread state
 	std::thread m_worker;
 	std::atomic<bool> m_stop_flag;
 	Soapy* m_soapy;

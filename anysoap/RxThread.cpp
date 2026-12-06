@@ -203,7 +203,7 @@ void RxThread::SetDecimationPoly(uint32_t decimationRatio_q28)
 	m_decimationRatio_q28 = decimationRatio_q28;
 }
 
-
+// Changing filters during streaming is not atomic
 uint32_t RxThread::SetDecimation(double ratio, UsableBw bw )
 {
 	double ratio_poly = ratio;
@@ -251,7 +251,7 @@ void RxThread::Start(Soapy *soapy, RxCallbackIf* cb)
 		throw std::invalid_argument("RxThread::Start: callback is null");
 	}
 
-	std::lock_guard<std::mutex> lock(m_mtx);
+	std::lock_guard<std::mutex> lock(m_mtx_thread);
 	if(m_soapy) {
 		throw std::runtime_error("Already started");
 	}
@@ -267,16 +267,20 @@ void RxThread::Start(Soapy *soapy, RxCallbackIf* cb)
 
 void RxThread::Stop()
 {
-	m_stop_flag = true;
 	{
-		std::unique_lock<std::mutex> lock(m_mtx);
+		std::unique_lock<std::mutex> lock(m_mtx_thread);
+		m_stop_flag = true;
 
 		if (m_worker.joinable()) {
-			lock.unlock();
+			//lock.unlock();
 			m_worker.join();
+			m_soapy = 0;
+			m_cb = 0;
 		}
 	}
+
 	std::lock_guard<std::mutex> lock(m_mtx);
+	m_hbDecimateStages = 0;
 	if(m_decH3) {
 		delete m_decH3;
 		m_decH3 = 0;
@@ -309,8 +313,6 @@ void RxThread::Stop()
 		delete m_comp;
 		m_comp = 0;
 	}
-	m_soapy = 0;
-	m_cb = 0;
 }
 
 // Entry point of the worker thread. An exception must never leave a thread (it would terminate the

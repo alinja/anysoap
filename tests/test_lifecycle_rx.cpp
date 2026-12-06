@@ -199,3 +199,76 @@ TEST(Lifecycle_Rx_RestartConfiguration,
 		CHECK_NEAR(estimateFreq(head.data(), kCapture, kSkipTransient), r.expected, kFreqTol);
 	}
 }
+
+TEST(Lifecycle_Rx_DoubleStart,
+	"RxThread::Start twice",
+	"starting an already-started RxThread throws std::runtime_error; the stream keeps running "
+	"and a single Stop() cleans up")
+{
+	resetFakeWithRxTone(kTone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupRx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	rx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+
+	setContext("second Start() while already running -> expect std::runtime_error");
+	CHECK_THROWS_AS(rx.Start(&sdr, &probe), std::runtime_error);
+
+	setContext("stream is unaffected by the rejected Start()");
+	probe.beginRun();
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+
+	rx.Stop();
+}
+
+TEST(Lifecycle_Rx_DoubleStop,
+	"RxThread::Stop idempotent",
+	"Stop() may be called without a prior Start(), or called twice, without throwing or crashing")
+{
+	resetFakeWithRxTone(kTone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupRx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	setContext("Stop() before any Start()");
+	rx.Stop(); // never started, must not throw or crash
+
+	setContext("Stop() twice in a row");
+	rx.Stop(); // must not throw or crash
+
+	setContext("normal Start+Stop, then Stop() again");
+	rx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	rx.Stop();
+	CHECK(!sdr.isRxActive());
+	rx.Stop(); // second Stop after a completed one: must not throw or double-join
+}
+
+TEST(Lifecycle_Rx_RestartWithoutReconfigure,
+	"RxThread::Start again without reconfiguring stages",
+	"after Stop() releases the configured filters, a new Start() still streams (passthrough) "
+	"because Stop() resets the stage counter")
+{
+	resetFakeWithRxTone(kTone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupRx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	rx.SetDecimation(16, anysoap::UsableBw::InFsDiv64);
+
+	setContext("first run with decimation configured");
+	rx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	rx.Stop();
+
+	setContext("second run without reconfiguring: still streams (passthrough)");
+	probe.beginRun();
+	rx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	rx.Stop();
+}

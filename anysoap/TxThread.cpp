@@ -204,7 +204,7 @@ void TxThread::SetInterpolationPoly(uint32_t decimationRatio_q28)
 	m_decimationRatio_q28 = decimationRatio_q28;
 }
 
-
+// Changing filters during streaming is not atomic
 uint32_t TxThread::SetInterpolation(double ratio, UsableBw bw )
 {
 	double ratio_poly = ratio;
@@ -252,7 +252,8 @@ void TxThread::Start(Soapy *soapy, TxCallbackIf* cb)
 		throw std::invalid_argument("TxThread::Start: callback is null");
 	}
 
-	std::lock_guard<std::mutex> lock(m_mtx);
+	//std::lock_guard<std::mutex> lock(m_mtx);
+	std::lock_guard<std::mutex> lock(m_mtx_thread);
 	if(m_soapy) {
 		throw std::runtime_error("Already started");
 	}
@@ -268,16 +269,21 @@ void TxThread::Start(Soapy *soapy, TxCallbackIf* cb)
 
 void TxThread::Stop()
 {
-	m_stop_flag = true;
+	//m_stop_flag = true;
 	{
-		std::unique_lock<std::mutex> lock(m_mtx);
+		//std::unique_lock<std::mutex> lock(m_mtx);
+		std::unique_lock<std::mutex> lock(m_mtx_thread);
+		m_stop_flag = true;
 
 		if (m_worker.joinable()) {
-			lock.unlock();
+			//lock.unlock();
 			m_worker.join();
+			m_soapy = 0;
+			m_cb = 0;
 		}
 	}
 	std::lock_guard<std::mutex> lock(m_mtx);
+	m_hbDecimateStages = 0;
 	if(m_decH3) {
 		delete m_decH3;
 		m_decH3 = 0;
@@ -310,8 +316,6 @@ void TxThread::Stop()
 		delete m_comp;
 		m_comp = 0;
 	}
-	m_soapy = 0;
-	m_cb = 0;
 }
 
 // Entry point of the worker thread. An exception must never leave a thread (it would terminate the
@@ -346,7 +350,13 @@ void TxThread::workerLoop()
 	m_soapy->StartTx();
 	
 	while (!m_stop_flag) {
-		buf_len = m_blockSize*(m_decimationRatio_q28>>16)/0x1000;
+		{
+			//TODO size/allocation approach
+			std::unique_lock<std::mutex> lock(m_mtx);
+			buf_len = m_blockSize*(m_decimationRatio_q28>>16)/0x1000;
+		}
+		//TODO define error interface from callback
+		//TODO maybe an additional push style interface too
 		//std::cout << "buf_len = " << buf_len << std::endl;
 		buf_len = m_cb->AnysoapTxCallback(bufs[buf_idx], buf_len);
 

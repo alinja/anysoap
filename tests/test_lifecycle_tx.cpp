@@ -206,3 +206,76 @@ TEST(Lifecycle_Tx_RestartConfiguration,
 		CHECK_NEAR(estimateFreq(capture.data(), kCapture, kSkipTransient), r.expected, kFreqTol);
 	}
 }
+
+TEST(Lifecycle_Tx_DoubleStart,
+	"TxThread::Start twice",
+	"starting an already-started TxThread throws std::runtime_error; the stream keeps running "
+	"and a single Stop() cleans up")
+{
+	resetFakeForFreeTx();
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+	TxProbe probe(kTone, kAmp);
+	anysoap::TxThread tx(kBlock);
+
+	tx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+
+	setContext("second Start() while already running -> expect std::runtime_error");
+	CHECK_THROWS_AS(tx.Start(&sdr, &probe), std::runtime_error);
+
+	setContext("stream is unaffected by the rejected Start()");
+	probe.beginRun();
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+
+	tx.Stop();
+}
+
+TEST(Lifecycle_Tx_DoubleStop,
+	"TxThread::Stop idempotent",
+	"Stop() may be called without a prior Start(), or called twice, without throwing or crashing")
+{
+	resetFakeForFreeTx();
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+	TxProbe probe(kTone, kAmp);
+	anysoap::TxThread tx(kBlock);
+
+	setContext("Stop() before any Start()");
+	tx.Stop(); // never started, must not throw or crash
+
+	setContext("Stop() twice in a row");
+	tx.Stop(); // must not throw or crash
+
+	setContext("normal Start+Stop, then Stop() again");
+	tx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	tx.Stop();
+	CHECK(!sdr.isTxActive());
+	tx.Stop(); // second Stop after a completed one: must not throw or double-join
+}
+
+TEST(Lifecycle_Tx_RestartWithoutReconfigure,
+	"TxThread::Start again without reconfiguring stages",
+	"after Stop() releases the configured interpolator, a new Start() still streams "
+	"(passthrough) because Stop() resets the stage counter")
+{
+	resetFakeForFreeTx();
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+	TxProbe probe(kTone, kAmp);
+	anysoap::TxThread tx(kBlock);
+
+	tx.SetInterpolation(2.0);
+
+	setContext("first run with interpolation configured");
+	tx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	tx.Stop();
+
+	setContext("second run without reconfiguring: still streams (passthrough)");
+	probe.beginRun();
+	tx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	tx.Stop();
+}
