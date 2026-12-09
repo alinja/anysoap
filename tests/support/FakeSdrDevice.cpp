@@ -30,6 +30,10 @@ void FakeSdrState::reset()
 	tx_max_write = 0;
 	rx_ret_override = 0;
 	tx_ret_override = 0;
+	tx_fail_on_call = 0;
+	tx_fail_code = 0;
+	tx_write_flags_calls.clear();
+	tx_write_timeNs_calls.clear();
 	rx_activate_flags = 0;
 	rx_activate_timeNs = 0;
 	rx_activate_numElems = 0;
@@ -62,6 +66,8 @@ void FakeSdrState::clearTx()
 	tx_total = 0;
 	tx_write_calls = 0;
 	tx_max_write = 0;
+	tx_write_flags_calls.clear();
+	tx_write_timeNs_calls.clear();
 }
 
 bool FakeSdrState::waitForTxSamples(size_t n, std::chrono::milliseconds timeout)
@@ -240,19 +246,37 @@ int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, cons
 	int& flags, const long long timeNs, const long)
 {
 	FakeSdrState& st = fakeState();
+	size_t accepted = numElems;
 	bool pace;
 	{
 		std::lock_guard<std::mutex> lock(st.mtx);
 		st.tx_write_flags_in = flags;
 		st.tx_write_timeNs_in = timeNs;
+		st.tx_write_flags_calls.push_back(flags);
+		st.tx_write_timeNs_calls.push_back(timeNs);
+
+		// Error injection: negative means fail every call, tx_fail_on_call fails one call
+		if (st.tx_ret_override < 0) {
+			return st.tx_ret_override;
+		}
+		if (st.tx_fail_on_call > 0
+			&& st.tx_write_flags_calls.size() == st.tx_fail_on_call) {
+			return st.tx_fail_code;
+		}
+
+		// Partial write injection: accept at most tx_ret_override samples
+		if (st.tx_ret_override > 0) {
+			accepted = std::min<size_t>(accepted, static_cast<size_t>(st.tx_ret_override));
+		}
+
 		flags = st.tx_write_flags_out;
 		const int16_t* d = static_cast<const int16_t*>(buffs[0]);
 		const size_t have = st.tx_capture.size() / 2;
-		const size_t store = st.tx_capture_limit > have ? std::min(numElems, st.tx_capture_limit - have) : 0;
+		const size_t store = st.tx_capture_limit > have ? std::min(accepted, st.tx_capture_limit - have) : 0;
 		st.tx_capture.insert(st.tx_capture.end(), d, d + store * 2);
-		st.tx_total += numElems;
+		st.tx_total += accepted;
 		st.tx_write_calls++;
-		st.tx_max_write = std::max(st.tx_max_write, numElems);
+		st.tx_max_write = std::max(st.tx_max_write, accepted);
 		pace = st.tx_total >= st.tx_pace_after;
 	}
 	st.tx_cv.notify_all();
@@ -261,7 +285,7 @@ int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, cons
 	if (pace) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
-	return static_cast<int>(numElems);
+	return static_cast<int>(accepted);
 }
 
 }

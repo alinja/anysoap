@@ -73,8 +73,13 @@ public:
 	// See StartRx() for the meaning of flags/timeNs/numElems.
 	int StartTx(int flags = 0, long long timeNs = 0, size_t numElems = 0);
 	int WriteTxBlocking(int16_t* d, size_t n, int timeout_us);
-	// flags is in/out: its value is passed to writeStream and is replaced by the driver's output
-	// flags. timeNs is the timestamp of the first sample and is only used with SOAPY_SDR_HAS_TIME.
+	// Writes all n samples, looping over partial writes by the device. A positive timeout_us is an
+	// overall deadline for the whole buffer; negative or zero is passed to the device as-is.
+	// Returns n on success, otherwise the negative SoapySDR error code. flags is in/out: its value
+	// is passed to writeStream and is replaced by the last sub-write's output flags. timeNs is the
+	// timestamp of the first sample and is only used with SOAPY_SDR_HAS_TIME; if the write is
+	// split, only the first sub-write is timed (later ones are sent without a timestamp).
+	// SOAPY_SDR_END_BURST combined with a device that returns partial writes is not supported.
 	int WriteTxBlocking(int16_t* d, size_t n, int timeout_us, int& flags, long long timeNs);
 	int StopTx(int flags = 0, long long timeNs = 0);
 	void CloseTx();

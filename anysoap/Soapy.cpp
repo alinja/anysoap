@@ -3,6 +3,7 @@
 
 #include <SoapySDR/Device.hpp>
 #include <SoapySDR/Formats.hpp>
+#include <SoapySDR/Constants.h>
 
 #include "Soapy.hpp"
 
@@ -370,25 +371,78 @@ int Soapy::WriteTxBlocking(int16_t* d, size_t n, int timeout_us, int& flags, lon
 	std::lock_guard<std::mutex> lockt(m_mtxTx);
 	requireTxStream();
 
-	// Read some samples
-	int ret;
-	void *buffs[] = {d};
-	//TODO write loop
-	ret = m_sdr->writeStream(m_txStream, buffs, n, flags, timeNs, timeout_us);
-	if (ret < 0 || static_cast<size_t>(ret) != n) {
-		if(ret == -7 )
-			std::cerr << "SOAPY_SDR_UNDERFLOW" << std::endl;
-		else if(ret == -1 ) {
-			std::cout << "TX Timeout" << std::endl;
-		} else {
-			std::cerr << "Error writing stream: " << ret << std::endl;
-		}
-	} else {
-		//std::cout << "Wrote " << ret << " samples." << std::endl;
+	if(n == 0) {
+		return 0;
 	}
 
-	//test_signal(d, n);
-	return ret;
+	const int inputFlags = flags;
+	const bool hasDeadline = timeout_us > 0;
+	const auto deadline = std::chrono::steady_clock::now()
+		+ std::chrono::microseconds(hasDeadline ? timeout_us : 0);
+
+	size_t written = 0;
+	int lastFlags = inputFlags;
+
+	// A device may accept only part of the buffer or copy it to several chunks, so keep writing
+	// the remainder. A positive timeout_us is an overall deadline for the whole buffer.
+	while (written < n) {
+		int chunkFlags = inputFlags;
+		long long chunkTimeNs = timeNs;
+		if (written > 0) {
+			// Timestamp is for the first sample in the block
+			chunkFlags &= ~SOAPY_SDR_HAS_TIME;
+			chunkTimeNs = 0;
+		}
+
+		int callTimeout = timeout_us;
+		if (hasDeadline) {
+			const auto now = std::chrono::steady_clock::now();
+			if (now >= deadline) {
+				flags = chunkFlags;
+				return SOAPY_SDR_TIMEOUT;
+			}
+			callTimeout = static_cast<int>(
+				std::chrono::duration_cast<std::chrono::microseconds>(deadline - now).count());
+			if (callTimeout <= 0) {
+				callTimeout = 1;
+			}
+		}
+
+		void *buffs[] = {d + written * 2};
+		int ret = m_sdr->writeStream(m_txStream, buffs, n - written,
+			chunkFlags, chunkTimeNs, callTimeout);
+
+		if (ret < 0) {
+			if(ret == SOAPY_SDR_UNDERFLOW)
+				std::cerr << "SOAPY_SDR_UNDERFLOW" << std::endl;
+			else if(ret == SOAPY_SDR_TIMEOUT)
+				std::cerr << "TX Timeout" << std::endl;
+			else
+				std::cerr << "Error writing stream: " << ret << std::endl;
+			if (written > 0) {
+				std::cerr << "TX: " << written << " of " << n
+					<< " samples written before the error" << std::endl;
+			}
+			flags = chunkFlags;
+			return ret;
+		}
+		if (ret == 0) {
+			// No progress and no error: do not spin forever.
+			std::cerr << "TX Timeout" << std::endl;
+			flags = chunkFlags;
+			return SOAPY_SDR_TIMEOUT;
+		}
+
+		size_t accepted = static_cast<size_t>(ret);
+		if (accepted > n - written) {
+			accepted = n - written;
+		}
+		written += accepted;
+		lastFlags = chunkFlags;
+	}
+
+	flags = lastFlags;
+	return static_cast<int>(written);
 }
 
 int Soapy::StopTx(int flags, long long timeNs)

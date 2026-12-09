@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <cstdlib>
+#include <cmath>
 #include <chrono>
 #include <csignal>
 #include <thread>
@@ -121,6 +122,7 @@ public:
 	virtual size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs);
 };
 
+// Callback generates samples for transmitting. These samples will be resampled to device rate by TxThread
 size_t TestTxHandler::AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs)
 {
 	(void)flags;
@@ -131,26 +133,36 @@ size_t TestTxHandler::AnysoapTxCallback(int16_t* d, size_t n, int& flags, long l
 
 	//std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-	//std::cout << "Main Write " << n << " samples." << std::endl;
+	static constexpr double sample_rate_hz = 0.2e6; // keep in sync with main()
+	static constexpr double amplitude = 20000.0;
 
-	static int sctr = 0;
-	static double phase = 0;
-	double f_per_fs = 0;
-	for(size_t i=0; i<n; i++) {
-		f_per_fs = 0.00107+0.0000002*sctr;
-		//f_per_fs = 410000.0/2.0e6;
-		int16_t sin_val = round(20000 * cos(phase));
-		int16_t cos_val = round(20000 * sin(phase));
-		d[i*2+0] = sin_val;
-		d[i*2+1] = cos_val;
-		//d[i*2+0] = sin_val + (int16_t)((cos_val&0xf) << 12)/8;
-		//d[i*2+1] = cos_val + (int16_t)((sin_val&0xf) << 12)/8;
-		//d[i*2+0] = (int16_t)((cos_val&0xf) << 12)/2;
-		//d[i*2+1] = (int16_t)((sin_val&0xf) << 12)/2;
-		phase += 2*M_PI*f_per_fs;
-		//sctr++;
+	{
+		static constexpr double fm_tone_hz = 1000.0;
+		static constexpr double fm_deviation_hz = 0.200 * sample_rate_hz;
+		static constexpr double fm_offset_hz = 0.0;
+
+		static double carrier_phase = 0.0;
+		static double tone_phase = -M_PI;
+		for(size_t i=0; i<n; i++) {
+			double modulation = std::sin(tone_phase);
+			//double modulation = tone_phase/M_PI; //sawtooth
+			const double inst_freq = fm_offset_hz + fm_deviation_hz * modulation;
+
+			int16_t sin_val = static_cast<int16_t>(std::lround(amplitude * std::cos(carrier_phase)));
+			int16_t cos_val = static_cast<int16_t>(std::lround(amplitude * std::sin(carrier_phase)));
+			d[i*2+0] = sin_val;
+			d[i*2+1] = cos_val;
+			//d[i*2+0] = sin_val + (int16_t)((cos_val&0xf) << 12)/8; //add prbs
+			//d[i*2+1] = cos_val + (int16_t)((sin_val&0xf) << 12)/8;
+
+			carrier_phase += 2.0*M_PI*inst_freq/sample_rate_hz;
+			tone_phase += 2.0*M_PI*fm_tone_hz/sample_rate_hz;
+			if(carrier_phase > M_PI) carrier_phase -= 2.0*M_PI;
+			if(carrier_phase < -M_PI) carrier_phase += 2.0*M_PI;
+			if(tone_phase > M_PI) tone_phase -= 2.0*M_PI;
+		}
 	}
-	
+
 	sample_ctr += n;
 	if(print_ctr++%16 == 0) {
 		
@@ -177,6 +189,7 @@ size_t TestTxHandler::AnysoapTxCallback(int16_t* d, size_t n, int& flags, long l
 int main(int argc, char *argv[])
 {
 	std::signal(SIGINT, handle_sigint);
+	double fs = 4.0e6;
 
 	try {
 		// TestRxHandler does all the work generating transmitted samples while main thread sleeps
@@ -189,9 +202,9 @@ int main(int argc, char *argv[])
 
 		// Configure thru locked access
 		// Set Samplerate and BW so that hw filter attenuates aliases from outside sampling band low enough
-		sdr.Locked()->setSampleRate(SOAPY_SDR_TX, 0, 4.0e6);
+		sdr.Locked()->setSampleRate(SOAPY_SDR_TX, 0, fs);
 		sdr.Locked()->setBandwidth(SOAPY_SDR_TX, 0, 1.75e6); 
-		sdr.Locked()->setFrequency(SOAPY_SDR_TX, 0, 108.0e6);
+		sdr.Locked()->setFrequency(SOAPY_SDR_TX, 0, 87.6e6);
 		//sdr.Locked()->setFrequency(SOAPY_SDR_TX, 0, 50.0e6);
 		sdr.Locked()->setGain(SOAPY_SDR_TX, 0, 45.0);
 		SoapySDR::Kwargs streamArgs;
@@ -205,7 +218,7 @@ int main(int argc, char *argv[])
 		//tx.SetInterpolation(7.3700); //default UsableBw::InFsDiv16
 
 		//tx.SetInterpolation(2.0/0.288); //default UsableBw::InFsDiv16
-		tx.SetInterpolation(2.0/1.0); //default UsableBw::InFsDiv16
+		tx.SetInterpolation(fs/0.2e6); //default UsableBw::InFsDiv16
 		//rx.SetDecimationHb(8, anysoap::UsableBw::InFsDiv16); rx.SetDecimationPoly(0x14070000);
 		//rx.SetDecimationHb(4, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x28700000);
 		//rx.SetDecimationHb(2, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x50300000);

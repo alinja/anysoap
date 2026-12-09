@@ -187,3 +187,90 @@ TEST(Lifecycle_Soapy_ReadWriteArgs,
 	CHECK_EQ(fake.tx_write_flags_in, 0);
 	CHECK_EQ(fake.tx_write_timeNs_in, 0LL);
 }
+
+TEST(Lifecycle_Soapy_PartialWriteLoop,
+	"Soapy::WriteTxBlocking partial writes",
+	"a device that accepts fewer samples per call is driven repeatedly until the whole buffer "
+	"was written, in order and with zero default metadata")
+{
+	FakeSdrState& fake = fakeState();
+	fake.reset();
+	fake.tx_ret_override = 7;
+
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+
+	std::vector<int16_t> input(32 * 2);
+	fillPattern(input.data(), 32, 0);
+
+	setContext("write 32 samples with 7 accepted per call -> 5 calls, all data in order");
+	CHECK_EQ(sdr.WriteTxBlocking(input.data(), 32, 1000), 32);
+	CHECK_EQ(fake.tx_write_calls, size_t(5));
+	CHECK_EQ(fake.tx_total, size_t(32));
+	CHECK(fake.tx_capture == input);
+	REQUIRE_EQ(fake.tx_write_flags_calls.size(), size_t(5));
+	REQUIRE_EQ(fake.tx_write_timeNs_calls.size(), size_t(5));
+	for (size_t i = 0; i < fake.tx_write_flags_calls.size(); i++) {
+		CHECK_EQ(fake.tx_write_flags_calls[i], 0);
+		CHECK_EQ(fake.tx_write_timeNs_calls[i], 0LL);
+	}
+}
+
+TEST(Lifecycle_Soapy_PartialTimedWrite,
+	"Soapy::WriteTxBlocking timed partial writes",
+	"only the first sub-write of a split buffer carries SOAPY_SDR_HAS_TIME and the original "
+	"timestamp; the remainder is sent untimed")
+{
+	FakeSdrState& fake = fakeState();
+	fake.reset();
+	fake.tx_ret_override = 3;
+
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+
+	std::vector<int16_t> input(10 * 2);
+	fillPattern(input.data(), 10, 0);
+
+	int flags = SOAPY_SDR_HAS_TIME;
+	setContext("write 10 samples in 4 calls -> first timed, rest untimed");
+	CHECK_EQ(sdr.WriteTxBlocking(input.data(), 10, 1000, flags, 1000LL), 10);
+	REQUIRE_EQ(fake.tx_write_flags_calls.size(), size_t(4));
+	CHECK_EQ(fake.tx_write_flags_calls[0], SOAPY_SDR_HAS_TIME);
+	CHECK_EQ(fake.tx_write_timeNs_calls[0], 1000LL);
+	for (size_t i = 1; i < fake.tx_write_flags_calls.size(); i++) {
+		CHECK_EQ(fake.tx_write_flags_calls[i] & SOAPY_SDR_HAS_TIME, 0);
+		CHECK_EQ(fake.tx_write_timeNs_calls[i], 0LL);
+	}
+	CHECK_EQ(flags, 0); // in/out flags end up as the last sub-write's flags
+	CHECK_EQ(fake.tx_total, size_t(10));
+	CHECK(fake.tx_capture == input);
+}
+
+TEST(Lifecycle_Soapy_PartialWriteErrors,
+	"Soapy::WriteTxBlocking error handling",
+	"an immediate device error is returned as-is, and a failure after some accepted chunks still "
+	"returns the negative error instead of spinning or reporting success")
+{
+	FakeSdrState& fake = fakeState();
+	fake.reset();
+	fake.tx_ret_override = SOAPY_SDR_TIMEOUT;
+
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+
+	std::vector<int16_t> input(32 * 2);
+	fillPattern(input.data(), 32, 0);
+
+	setContext("device returns SOAPY_SDR_TIMEOUT -> returned unchanged, nothing written");
+	CHECK_EQ(sdr.WriteTxBlocking(input.data(), 32, 1000), static_cast<int>(SOAPY_SDR_TIMEOUT));
+	CHECK_EQ(fake.tx_total, size_t(0));
+
+	setContext("third call fails after 14 samples -> SOAPY_SDR_UNDERFLOW, 14 written");
+	fake.reset();
+	fake.tx_ret_override = 7;
+	fake.tx_fail_on_call = 3;
+	fake.tx_fail_code = SOAPY_SDR_UNDERFLOW;
+	CHECK_EQ(sdr.WriteTxBlocking(input.data(), 32, 1000), static_cast<int>(SOAPY_SDR_UNDERFLOW));
+	CHECK_EQ(fake.tx_total, size_t(14));
+	CHECK_EQ(fake.tx_write_calls, size_t(2));
+}

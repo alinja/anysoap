@@ -302,3 +302,25 @@ TEST(Lifecycle_Tx_CallbackMetadata,
 	CHECK_EQ(fake.tx_write_flags_in, SOAPY_SDR_HAS_TIME);
 	CHECK_EQ(fake.tx_write_timeNs_in, 555555LL);
 }
+
+TEST(Lifecycle_Tx_PartialWrites,
+	"TxThread -> Soapy::WriteTxBlocking partial writes",
+	"a device that accepts only part of each buffer does not stall the TX thread; the whole buffer "
+	"is eventually written")
+{
+	resetFakeForFreeTx();
+	FakeSdrState& fake = fakeState();
+	fake.tx_ret_override = 100; // device accepts at most 100 samples per writeStream call
+
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+	TxProbe probe(kTone, kAmp);
+	anysoap::TxThread tx(kBlock);
+
+	tx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	tx.Stop();
+
+	CHECK(fake.tx_total >= kBlock * 2);
+	CHECK(fake.tx_write_calls > 2);
+}

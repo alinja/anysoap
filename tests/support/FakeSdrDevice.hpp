@@ -53,7 +53,10 @@ struct FakeSdrState {
 	size_t tx_max_write = 0;             // largest single write, in samples
 
 	int rx_ret_override = 0;             // reserved: inject timeout/short/error
-	int tx_ret_override = 0;             // reserved: inject underflow/short
+	int tx_ret_override = 0;             // >0: accept at most this many samples per write (partial);
+	                                     // <0: return this error without writing; 0: accept all
+	size_t tx_fail_on_call = 0;          // 1-based write call that returns tx_fail_code; 0 = never
+	int tx_fail_code = 0;                // error returned by tx_fail_on_call
 
 	// Stream metadata. Tests set the *_out values before a call and read the captured values
 	// after the stream was stopped; access is guarded by mtx.
@@ -69,9 +72,11 @@ struct FakeSdrState {
 	long long tx_deactivate_timeNs = 0;
 	int rx_read_flags_out = 0;           // flags readStream/acquireReadBuffer return
 	long long rx_read_timeNs_out = 0;    // timestamp readStream/acquireReadBuffer return
-	int tx_write_flags_in = 0;           // flags captured by writeStream
-	long long tx_write_timeNs_in = 0;    // timestamp captured by writeStream
+	int tx_write_flags_in = 0;           // flags captured by the last writeStream call
+	long long tx_write_timeNs_in = 0;    // timestamp captured by the last writeStream call
 	int tx_write_flags_out = 0;          // flags writeStream writes back
+	std::vector<int> tx_write_flags_calls;        // flags of every writeStream call
+	std::vector<long long> tx_write_timeNs_calls; // timestamps of every writeStream call
 
 	// Make activateStream() fail, as a device that cannot start streaming would
 	std::atomic<bool> fail_activate_rx{false};
