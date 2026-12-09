@@ -2,6 +2,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include <SoapySDR/Constants.h>
+
 #include "support/Check.hpp"
 #include "support/Harness.hpp"
 #include "support/TestSignal.hpp"
@@ -278,4 +280,25 @@ TEST(Lifecycle_Tx_RestartWithoutReconfigure,
 	tx.Start(&sdr, &probe);
 	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
 	tx.Stop();
+}
+
+TEST(Lifecycle_Tx_CallbackMetadata,
+	"TxCallbackIf -> TxThread -> writeStream flags/timeNs",
+	"flags and timestamp set by the TX callback are passed to the device unchanged")
+{
+	resetFakeForFreeTx();
+	FakeSdrState& fake = fakeState();
+
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupTx();
+	TxProbe probe(kTone, kAmp);
+	probe.setMetadata(SOAPY_SDR_HAS_TIME, 555555LL);
+	anysoap::TxThread tx(kBlock);
+
+	tx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	tx.Stop();
+
+	CHECK_EQ(fake.tx_write_flags_in, SOAPY_SDR_HAS_TIME);
+	CHECK_EQ(fake.tx_write_timeNs_in, 555555LL);
 }

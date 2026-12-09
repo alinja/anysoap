@@ -19,8 +19,10 @@ namespace anysoap_test {
 
 class RxCollector : public anysoap::RxCallbackIf {
 public:
-	void AnysoapRxCallback(int16_t* d, size_t n) override
+	void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs) override
 	{
+		(void)flags;
+		(void)timeNs;
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
 			m_data.insert(m_data.end(), d, d + n * 2);

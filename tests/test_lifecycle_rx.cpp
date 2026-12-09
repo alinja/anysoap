@@ -2,6 +2,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include <SoapySDR/Constants.h>
+
 #include "support/Check.hpp"
 #include "support/Harness.hpp"
 #include "support/TestSignal.hpp"
@@ -271,4 +273,26 @@ TEST(Lifecycle_Rx_RestartWithoutReconfigure,
 	rx.Start(&sdr, &probe);
 	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
 	rx.Stop();
+}
+
+TEST(Lifecycle_Rx_CallbackMetadata,
+	"RxThread -> RxCallbackIf flags/timeNs",
+	"the RX callback receives the device flags and timestamp of the first input sample in the block")
+{
+	resetFakeWithRxTone(kTone, kAmp);
+	FakeSdrState& fake = fakeState();
+	fake.rx_read_flags_out = SOAPY_SDR_HAS_TIME;
+	fake.rx_read_timeNs_out = 123456789LL;
+
+	anysoap::Soapy sdr("driver=fake");
+	sdr.SetupRx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	rx.Start(&sdr, &probe);
+	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	rx.Stop();
+
+	CHECK_EQ(probe.lastFlags(), SOAPY_SDR_HAS_TIME);
+	CHECK_EQ(probe.lastTimeNs(), 123456789LL);
 }

@@ -358,7 +358,9 @@ void TxThread::workerLoop()
 		//TODO define error interface from callback
 		//TODO maybe an additional push style interface too
 		//std::cout << "buf_len = " << buf_len << std::endl;
-		buf_len = m_cb->AnysoapTxCallback(bufs[buf_idx], buf_len);
+		int flags = 0;
+		long long timeNs = 0;
+		buf_len = m_cb->AnysoapTxCallback(bufs[buf_idx], buf_len, flags, timeNs);
 
 		std::unique_lock<std::mutex> lock(m_mtx);
 
@@ -409,7 +411,7 @@ void TxThread::workerLoop()
 		//save_iq_int16_to_octave("trans.txt", bufs[buf_idx], buf_len);
 		int ret;
 		if(blocking) {
-			ret = m_soapy->WriteTxBlocking(bufs[buf_idx], buf_len, m_readTimeOut);
+			ret = m_soapy->WriteTxBlocking(bufs[buf_idx], buf_len, m_readTimeOut, flags, timeNs);
 		} else {
 			/*int8_t* buf8;
 			ret = m_soapy->AcqRxBuffer((int16_t**)&buf8, &handle, m_readTimeOut);

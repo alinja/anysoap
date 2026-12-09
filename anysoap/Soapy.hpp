@@ -54,18 +54,29 @@ public:
 	
 	int SetupRx();
 	int SetupRx(SoapySDR::Kwargs streamArgs);
-	int StartRx();
+	// Activate the RX stream. flags/timeNs/numElems are passed to SoapySDR::activateStream;
+	// timeNs is only meaningful together with SOAPY_SDR_HAS_TIME. If the stream is already
+	// active the call returns 1 and the arguments are ignored.
+	int StartRx(int flags = 0, long long timeNs = 0, size_t numElems = 0);
 	int ReadRxBlocking(int16_t* d, size_t n, int timeout_us);
+	// Same as above, but reports the SoapySDR flags and timestamp of the block. flags/timeNs are
+	// outputs and are meaningful when the call returns a positive sample count.
+	int ReadRxBlocking(int16_t* d, size_t n, int timeout_us, int& flags, long long& timeNs);
 	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us);
+	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us, int& flags, long long& timeNs);
 	int RelRxBuffer(size_t handle);
-	int StopRx();
+	int StopRx(int flags = 0, long long timeNs = 0);
 	void CloseRx();
 
 	int SetupTx();
 	int SetupTx(SoapySDR::Kwargs streamArgs);
-	int StartTx();
+	// See StartRx() for the meaning of flags/timeNs/numElems.
+	int StartTx(int flags = 0, long long timeNs = 0, size_t numElems = 0);
 	int WriteTxBlocking(int16_t* d, size_t n, int timeout_us);
-	int StopTx();
+	// flags is in/out: its value is passed to writeStream and is replaced by the driver's output
+	// flags. timeNs is the timestamp of the first sample and is only used with SOAPY_SDR_HAS_TIME.
+	int WriteTxBlocking(int16_t* d, size_t n, int timeout_us, int& flags, long long timeNs);
+	int StopTx(int flags = 0, long long timeNs = 0);
 	void CloseTx();
 
 	void CloseAll();

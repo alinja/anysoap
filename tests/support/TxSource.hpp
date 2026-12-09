@@ -21,8 +21,10 @@ public:
 	static TxSource pattern() { return TxSource(Mode::Pattern, 0.0, 0.0); }
 	static TxSource tone(double f, double amp) { return TxSource(Mode::Tone, f, amp); }
 
-	size_t AnysoapTxCallback(int16_t* d, size_t n) override
+	size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs) override
 	{
+		(void)flags;
+		(void)timeNs;
 		if (m_mode == Mode::Pattern) {
 			fillPattern(d, n, m_total);
 		} else {

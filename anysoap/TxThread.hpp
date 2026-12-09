@@ -36,7 +36,10 @@ class TxCallbackIf {
 public:
 	virtual ~TxCallbackIf() = default;
 	//virtual void ReceiverCallbackFn(int16_t* d, size_t n) = 0;
-	virtual size_t AnysoapTxCallback(int16_t* d, size_t n) = 0;
+	// Fills the block and sets flags/timeNs for the following writeStream() call. Set
+	// SOAPY_SDR_HAS_TIME in flags if timeNs carries a valid timestamp.
+	virtual size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs) = 0;
+	//TODO return value callback?
 };
 
 class TxThread {

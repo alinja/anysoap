@@ -5,6 +5,7 @@
 
 #include <SoapySDR/Registry.hpp>
 #include <SoapySDR/Formats.hpp>
+#include <SoapySDR/Constants.h>
 
 #include "FakeSdrDevice.hpp"
 #include "TestSignal.hpp"
@@ -29,6 +30,21 @@ void FakeSdrState::reset()
 	tx_max_write = 0;
 	rx_ret_override = 0;
 	tx_ret_override = 0;
+	rx_activate_flags = 0;
+	rx_activate_timeNs = 0;
+	rx_activate_numElems = 0;
+	tx_activate_flags = 0;
+	tx_activate_timeNs = 0;
+	tx_activate_numElems = 0;
+	rx_deactivate_flags = 0;
+	rx_deactivate_timeNs = 0;
+	tx_deactivate_flags = 0;
+	tx_deactivate_timeNs = 0;
+	rx_read_flags_out = 0;
+	rx_read_timeNs_out = 0;
+	tx_write_flags_in = 0;
+	tx_write_timeNs_in = 0;
+	tx_write_flags_out = 0;
 	fail_activate_rx = false;
 	fail_activate_tx = false;
 	rx_activations = 0;
@@ -74,6 +90,7 @@ namespace {
 // so the fake hands out pointers to its own struct disguised as Stream*
 struct FakeStream {
 	int direction;
+	std::vector<int16_t> direct; // buffer for acquireReadBuffer()
 };
 
 FakeStream* toFake(SoapySDR::Stream* stream)
@@ -91,7 +108,7 @@ SoapySDR::Stream* FakeSdrDevice::setupStream(const int direction, const std::str
 	if (format != SOAPY_SDR_CS16) {
 		return nullptr;
 	}
-	FakeStream* s = new FakeStream{direction};
+	FakeStream* s = new FakeStream{direction, {}};
 	return reinterpret_cast<SoapySDR::Stream*>(s);
 }
 
@@ -114,15 +131,23 @@ size_t FakeSdrDevice::getStreamMTU(SoapySDR::Stream*) const
 	return 1024;
 }
 
-int FakeSdrDevice::activateStream(SoapySDR::Stream* stream, const int, const long long, const size_t)
+int FakeSdrDevice::activateStream(SoapySDR::Stream* stream, const int flags,
+	const long long timeNs, const size_t numElems)
 {
 	FakeSdrState& st = fakeState();
+	std::lock_guard<std::mutex> lock(st.mtx);
 	if (toFake(stream)->direction == SOAPY_SDR_RX) {
+		st.rx_activate_flags = flags;
+		st.rx_activate_timeNs = timeNs;
+		st.rx_activate_numElems = numElems;
 		if (st.fail_activate_rx) {
 			return SOAPY_SDR_STREAM_ERROR;
 		}
 		st.rx_activations++;
 	} else {
+		st.tx_activate_flags = flags;
+		st.tx_activate_timeNs = timeNs;
+		st.tx_activate_numElems = numElems;
 		if (st.fail_activate_tx) {
 			return SOAPY_SDR_STREAM_ERROR;
 		}
@@ -131,24 +156,32 @@ int FakeSdrDevice::activateStream(SoapySDR::Stream* stream, const int, const lon
 	return 0;
 }
 
-int FakeSdrDevice::deactivateStream(SoapySDR::Stream* stream, const int, const long long)
+int FakeSdrDevice::deactivateStream(SoapySDR::Stream* stream, const int flags, const long long timeNs)
 {
+	FakeSdrState& st = fakeState();
+	std::lock_guard<std::mutex> lock(st.mtx);
 	if (toFake(stream)->direction == SOAPY_SDR_RX) {
-		fakeState().rx_deactivations++;
+		st.rx_deactivate_flags = flags;
+		st.rx_deactivate_timeNs = timeNs;
+		st.rx_deactivations++;
 	} else {
-		fakeState().tx_deactivations++;
+		st.tx_deactivate_flags = flags;
+		st.tx_deactivate_timeNs = timeNs;
+		st.tx_deactivations++;
 	}
 	return 0;
 }
 
 int FakeSdrDevice::readStream(SoapySDR::Stream*, void* const* buffs, const size_t numElems,
-	int&, long long&, const long timeoutUs)
+	int& flags, long long& timeNs, const long timeoutUs)
 {
 	FakeSdrState& st = fakeState();
 	bool endless_tone = false;
 	{
 		std::lock_guard<std::mutex> lock(st.mtx);
 		st.rx_max_request = std::max(st.rx_max_request, numElems);
+		flags = st.rx_read_flags_out;
+		timeNs = st.rx_read_timeNs_out;
 
 		if (st.rx_tone_enabled) {
 			makeTone(static_cast<int16_t*>(buffs[0]), numElems, st.rx_tone_f, st.rx_tone_amp, st.rx_tone_phase);
@@ -178,13 +211,41 @@ int FakeSdrDevice::readStream(SoapySDR::Stream*, void* const* buffs, const size_
 	return SOAPY_SDR_TIMEOUT;
 }
 
+int FakeSdrDevice::acquireReadBuffer(SoapySDR::Stream* stream, size_t& handle,
+	const void** buffs, int& flags, long long& timeNs, const long timeoutUs)
+{
+	FakeStream* s = toFake(stream);
+	if (!s || s->direction != SOAPY_SDR_RX) {
+		return SOAPY_SDR_NOT_SUPPORTED;
+	}
+
+	// Direct buffers are served from a per-stream buffer filled by the normal read path
+	const size_t numElems = 1024;
+	s->direct.resize(numElems * 2);
+	void* rbufs[1] = {s->direct.data()};
+	const int ret = readStream(stream, rbufs, numElems, flags, timeNs, timeoutUs);
+	if (ret < 0) {
+		return ret;
+	}
+	handle = 0;
+	buffs[0] = s->direct.data();
+	return ret;
+}
+
+void FakeSdrDevice::releaseReadBuffer(SoapySDR::Stream*, const size_t)
+{
+}
+
 int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, const size_t numElems,
-	int&, const long long, const long)
+	int& flags, const long long timeNs, const long)
 {
 	FakeSdrState& st = fakeState();
 	bool pace;
 	{
 		std::lock_guard<std::mutex> lock(st.mtx);
+		st.tx_write_flags_in = flags;
+		st.tx_write_timeNs_in = timeNs;
+		flags = st.tx_write_flags_out;
 		const int16_t* d = static_cast<const int16_t*>(buffs[0]);
 		const size_t have = st.tx_capture.size() / 2;
 		const size_t store = st.tx_capture_limit > have ? std::min(numElems, st.tx_capture_limit - have) : 0;

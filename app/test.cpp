@@ -118,11 +118,13 @@ static void sum_print(int16_t* d, size_t n)
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void AnysoapRxCallback(int16_t* d, size_t n);
+	virtual void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs);
 };
 
-void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n)
+void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs)
 {
+	(void)flags;
+	(void)timeNs;
 	static int print_ctr=0;
 	static size_t sample_ctr=0;
 	static auto start_time = std::chrono::steady_clock::now();

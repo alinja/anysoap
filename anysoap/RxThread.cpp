@@ -347,11 +347,13 @@ void RxThread::workerLoop()
 	
 	while (!m_stop_flag) {
 		int ret;
+		int flags = 0;
+		long long timeNs = 0;
 		if(blocking) {
-			ret = m_soapy->ReadRxBlocking(bufs[buf_idx], m_readBlockSize, m_readTimeOut);
+			ret = m_soapy->ReadRxBlocking(bufs[buf_idx], m_readBlockSize, m_readTimeOut, flags, timeNs);
 		} else {
 			int8_t* buf8;
-			ret = m_soapy->AcqRxBuffer((int16_t**)&buf8, &handle, m_readTimeOut);
+			ret = m_soapy->AcqRxBuffer((int16_t**)&buf8, &handle, m_readTimeOut, flags, timeNs);
 			for(int i=0; i<ret; i++) {
 				m_dec_buffer1[i*2+0] = (int8_t)(buf8[i*2+0] ^ 0x80) << 8;
 				m_dec_buffer1[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
@@ -421,7 +423,7 @@ void RxThread::workerLoop()
 		lock.unlock();
 		
 		//m_cb->AnysoapRxCallback(buf, n);
-		m_cb->AnysoapRxCallback(bufs[buf_idx], buf_len);
+		m_cb->AnysoapRxCallback(bufs[buf_idx], buf_len, flags, timeNs);
 
 		if(!blocking) {
 			m_soapy->RelRxBuffer(handle);

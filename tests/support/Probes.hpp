@@ -22,7 +22,7 @@ namespace anysoap_test {
 // RX callback that counts deliveries and keeps only the first capture_limit samples
 class RxProbe : public anysoap::RxCallbackIf {
 public:
-	void AnysoapRxCallback(int16_t* d, size_t n) override
+	void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs) override
 	{
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
@@ -33,6 +33,8 @@ public:
 			}
 			m_samples += n;
 			m_callbacks++;
+			m_last_flags = flags;
+			m_last_time_ns = timeNs;
 		}
 		m_cv.notify_all();
 	}
@@ -55,6 +57,8 @@ public:
 	size_t samples() const { std::lock_guard<std::mutex> lock(m_mtx); return m_samples; }
 	size_t callbacks() const { std::lock_guard<std::mutex> lock(m_mtx); return m_callbacks; }
 	std::vector<int16_t> head() const { std::lock_guard<std::mutex> lock(m_mtx); return m_head; }
+	int lastFlags() const { std::lock_guard<std::mutex> lock(m_mtx); return m_last_flags; }
+	long long lastTimeNs() const { std::lock_guard<std::mutex> lock(m_mtx); return m_last_time_ns; }
 
 private:
 	mutable std::mutex m_mtx;
@@ -63,6 +67,8 @@ private:
 	size_t m_capture_limit = 0;
 	size_t m_samples = 0;
 	size_t m_callbacks = 0;
+	int m_last_flags = 0;
+	long long m_last_time_ns = 0;
 };
 
 // TX callback producing a phase-continuous tone, always returning what was requested, counting calls
@@ -70,16 +76,25 @@ class TxProbe : public anysoap::TxCallbackIf {
 public:
 	TxProbe(double f, double amp) : m_f(f), m_amp(amp) {}
 
-	size_t AnysoapTxCallback(int16_t* d, size_t n) override
+	size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs) override
 	{
 		makeTone(d, n, m_f, m_amp, m_phase);
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
 			m_samples += n;
 			m_calls++;
+			flags = m_tx_flags;
+			timeNs = m_tx_time_ns;
 		}
 		m_cv.notify_all();
 		return n;
+	}
+
+	void setMetadata(int flags, long long timeNs)
+	{
+		std::lock_guard<std::mutex> lock(m_mtx);
+		m_tx_flags = flags;
+		m_tx_time_ns = timeNs;
 	}
 
 	void beginRun()
@@ -106,6 +121,8 @@ private:
 	double m_phase = 0.0; // only touched by the TX thread
 	size_t m_samples = 0;
 	size_t m_calls = 0;
+	int m_tx_flags = 0;
+	long long m_tx_time_ns = 0;
 };
 
 }

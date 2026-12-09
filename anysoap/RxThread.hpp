@@ -35,7 +35,9 @@ namespace anysoap {
 class RxCallbackIf {
 public:
 	virtual ~RxCallbackIf() = default;
-	virtual void AnysoapRxCallback(int16_t* d, size_t n) = 0;
+	// Called from the RX thread with the block and the SoapySDR flags/timestamp of its first
+	// input sample. timeNs is only valid when (flags & SOAPY_SDR_HAS_TIME) is set.
+	virtual void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs) = 0;
 };
 
 enum class UsableBw { InFsDiv4, InFsDiv8, InFsDiv16, InFsDiv32, InFsDiv64 };

@@ -55,6 +55,24 @@ struct FakeSdrState {
 	int rx_ret_override = 0;             // reserved: inject timeout/short/error
 	int tx_ret_override = 0;             // reserved: inject underflow/short
 
+	// Stream metadata. Tests set the *_out values before a call and read the captured values
+	// after the stream was stopped; access is guarded by mtx.
+	int rx_activate_flags = 0;
+	long long rx_activate_timeNs = 0;
+	size_t rx_activate_numElems = 0;
+	int tx_activate_flags = 0;
+	long long tx_activate_timeNs = 0;
+	size_t tx_activate_numElems = 0;
+	int rx_deactivate_flags = 0;
+	long long rx_deactivate_timeNs = 0;
+	int tx_deactivate_flags = 0;
+	long long tx_deactivate_timeNs = 0;
+	int rx_read_flags_out = 0;           // flags readStream/acquireReadBuffer return
+	long long rx_read_timeNs_out = 0;    // timestamp readStream/acquireReadBuffer return
+	int tx_write_flags_in = 0;           // flags captured by writeStream
+	long long tx_write_timeNs_in = 0;    // timestamp captured by writeStream
+	int tx_write_flags_out = 0;          // flags writeStream writes back
+
 	// Make activateStream() fail, as a device that cannot start streaming would
 	std::atomic<bool> fail_activate_rx{false};
 	std::atomic<bool> fail_activate_tx{false};
@@ -97,6 +115,9 @@ public:
 		const long long timeNs = 0) override;
 	int readStream(SoapySDR::Stream* stream, void* const* buffs, const size_t numElems,
 		int& flags, long long& timeNs, const long timeoutUs = 100000) override;
+	int acquireReadBuffer(SoapySDR::Stream* stream, size_t& handle, const void** buffs,
+		int& flags, long long& timeNs, const long timeoutUs = 100000) override;
+	void releaseReadBuffer(SoapySDR::Stream* stream, const size_t handle) override;
 	int writeStream(SoapySDR::Stream* stream, const void* const* buffs, const size_t numElems,
 		int& flags, const long long timeNs = 0, const long timeoutUs = 100000) override;
 };
