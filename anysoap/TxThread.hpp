@@ -70,6 +70,7 @@ private:
 	uint32_t m_decimationRatio_q28;
 	int m_hbDecimateStages;
 	size_t m_blockSize;
+	size_t m_CallbackSize;
 	int m_readTimeOut;
 	
 	int16_t* m_dec_buffer1;

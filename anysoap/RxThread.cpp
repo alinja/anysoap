@@ -180,6 +180,7 @@ void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 }
 
 //TODO set phases
+// Set ratio or 0 for no polyphase decimator
 void RxThread::SetDecimationPoly(uint32_t decimationRatio_q28)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
@@ -206,20 +207,22 @@ void RxThread::SetDecimationPoly(uint32_t decimationRatio_q28)
 // Changing filters during streaming is not atomic
 uint32_t RxThread::SetDecimation(double ratio, UsableBw bw )
 {
-	double ratio_poly = ratio;
-	double ratio_poly_max = 8.0;
-	int hb_ratio = 1;
+	if(!std::isfinite(ratio) || ratio < 1.0)
+		throw std::runtime_error("RxThread::SetDecimation invalid Polyphase ratio");
 
 	// Using Half-band filters don't help much for cpu usage in practice,
 	// so add them only to support large ratios without excessively long poly filter
+	double ratio_poly = ratio;
+	double ratio_poly_max = 8.0;
+	int hb_ratio = 1;
 	for(int i=0; i<4; i++) {
 		if(ratio_poly > ratio_poly_max) {
 			hb_ratio *= 2;
 			ratio_poly /= 2;
 		}		
 	}
-	
-	if(ratio_poly >= 16) {
+	// Polyphase filter length grows with ratio, so a sanity check here
+	if(ratio_poly > 15.0) {
 		throw std::runtime_error("Polyphase ratio too high!");
 	}
 	uint32_t decimationRatio_q28 = 0x10000000 * ratio_poly;
@@ -359,7 +362,7 @@ void RxThread::workerLoop()
 				m_dec_buffer1[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
 			}
 		}
-		if( ret < 0 ) {
+		if( ret < 0 || (size_t)ret > m_readBlockSize) {
 			continue;
 		}
 		buf_len = static_cast<size_t>(ret);

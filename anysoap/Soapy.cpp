@@ -487,6 +487,8 @@ void Soapy::CloseAll()
 	CloseTx();
 
 	std::lock_guard<std::mutex> lock(m_mtx);
+	std::lock_guard<std::mutex> lockr(m_mtxRx);
+	std::lock_guard<std::mutex> lockt(m_mtxTx);
 
 	if(m_sdr) {
 		SoapySDR::Device::unmake(m_sdr);

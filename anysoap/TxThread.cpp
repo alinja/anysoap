@@ -21,7 +21,10 @@ TxThread::TxThread(size_t block_size) :
 
 	m_hbDecimateStages = 0;
 	m_decimationRatio_q28 = 0x10000000;
+	if(block_size == 0)
+		throw std::invalid_argument("TxThread::TxThread: invalid block_size");
 	m_blockSize = block_size;
+	m_CallbackSize = block_size;
 	m_readTimeOut = 100000;
 	
 	m_dec_buffer1 = new int16_t[m_blockSize*2];
@@ -185,6 +188,16 @@ void TxThread::SetFrequencyShift(double shift_normalized)
 void TxThread::SetInterpolationPoly(uint32_t decimationRatio_q28)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
+	uint32_t min_decimation = static_cast<uint32_t>(((0x1000 + m_blockSize - 1) / m_blockSize) * 0x10000);
+	if(decimationRatio_q28 < min_decimation || decimationRatio_q28 > 0x10000000)
+		throw std::invalid_argument("TxThread::SetInterpolationPoly: invalid decimationRatio_q28");
+
+	m_CallbackSize = m_blockSize*(decimationRatio_q28>>16)/0x1000;
+	if(m_CallbackSize < 1) { //should never be triggered
+		m_CallbackSize = 1;
+		throw std::invalid_argument("TxThread::SetInterpolation: invalid callback block size");
+	}
+
 	if(m_dec_poly1) {
 		delete m_dec_poly1;
 		m_dec_poly1 = 0;
@@ -207,6 +220,8 @@ void TxThread::SetInterpolationPoly(uint32_t decimationRatio_q28)
 // Changing filters during streaming is not atomic
 uint32_t TxThread::SetInterpolation(double ratio, UsableBw bw )
 {
+	if(!std::isfinite(ratio) || ratio < 1.0 || ratio > m_blockSize) //sanity check
+		throw std::invalid_argument("TxThread::SetInterpolation: invalid ratio");
 	double ratio_poly = ratio;
 	//double ratio_poly_max = 8.0;
 	int hb_ratio = 1;
@@ -228,7 +243,7 @@ uint32_t TxThread::SetInterpolation(double ratio, UsableBw bw )
 	bw=bw;
 	//SetDecimationHb(hb_ratio, bw);
 	SetInterpolationPoly(decimationRatio_q28);
-	
+
 	std::cout << "TxThread::SetInterpolation() hb_ratio = " << hb_ratio << " decimationRatio_q28 = " << (double)decimationRatio_q28/0x10000000 << std::endl;
 
 	return decimationRatio_q28;
@@ -345,7 +360,8 @@ void TxThread::workerLoop()
 	int buf_idx_from = 0;
 	int buf_idx = 1;
 	//size_t buf_len =_blockSize;
-	size_t buf_len;
+	size_t buf_len, buf_len_orig;
+	uint32_t m_decimationRatio_q28_orig;
 
 	m_soapy->StartTx();
 	
@@ -353,16 +369,24 @@ void TxThread::workerLoop()
 		{
 			//TODO size/allocation approach
 			std::unique_lock<std::mutex> lock(m_mtx);
-			buf_len = m_blockSize*(m_decimationRatio_q28>>16)/0x1000;
+			buf_len_orig = m_CallbackSize;
+			m_decimationRatio_q28_orig = m_decimationRatio_q28;
 		}
+		//TODO what if ratio changes here, buf_len might become invalid? Not supported yet fully, may glitch!
 		//TODO define error interface from callback
 		//TODO maybe an additional push style interface too
 		//std::cout << "buf_len = " << buf_len << std::endl;
 		int flags = 0;
 		long long timeNs = 0;
-		buf_len = m_cb->AnysoapTxCallback(bufs[buf_idx], buf_len, flags, timeNs);
+		buf_len = m_cb->AnysoapTxCallback(bufs[buf_idx], buf_len_orig, flags, timeNs);
 
 		std::unique_lock<std::mutex> lock(m_mtx);
+
+		if(buf_len > buf_len_orig)
+			buf_len = buf_len_orig;
+
+		if(m_decimationRatio_q28 != m_decimationRatio_q28_orig)
+			continue; //memory safeness check
 
 		/*if(m_comp) {
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;

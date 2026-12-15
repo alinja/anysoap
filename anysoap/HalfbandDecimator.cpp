@@ -178,8 +178,8 @@ size_t HalfbandDecimator::processBlock3Tap(int16_t* d_in, size_t n, int16_t* d_o
 
 			sI =  m_ring_buffer_i [(m_ring_wridx + 1)];
 			sQ =  m_ring_buffer_q[(m_ring_wridx + 1)];
-			acc_i += static_cast<int32_t>(sI) << 14;
-			acc_q += static_cast<int32_t>(sQ) << 14;
+			acc_i += static_cast<int32_t>(sI) * 16384;
+			acc_q += static_cast<int32_t>(sQ) * 16384;
 			sI =  m_ring_buffer_i [(m_ring_wridx + 0)];
 			sQ =  m_ring_buffer_q[(m_ring_wridx + 0)];
 			sI += m_ring_buffer_i [(m_ring_wridx + 2)];
@@ -225,8 +225,8 @@ size_t HalfbandDecimator::processBlock3Tapb(int16_t* d_in, size_t n, int16_t* d_
 
 			sI =  m_prev_i1;
 			sQ =  m_prev_q1;
-			acc_i += static_cast<int32_t>(sI) << 14;
-			acc_q += static_cast<int32_t>(sQ) << 14;
+			acc_i += static_cast<int32_t>(sI) * 16384;
+			acc_q += static_cast<int32_t>(sQ) * 16384;
 			sI =  sample_i;
 			sQ =  sample_q;
 			sI += m_prev_i2;

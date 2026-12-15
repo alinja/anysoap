@@ -70,6 +70,8 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 {
 	m_phase_mask = m_num_phases - 1;
 
+	TuneDecimationRatio(decimationRatio_q28);
+
 	std::vector<int16_t> linearCoeffs;
 	m_interp_ratio_q28 = 0x40000000;
 	//double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
@@ -130,6 +132,8 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 // For fast fine-tuning without filter update
 void PolyInterpolator::TuneDecimationRatio(uint32_t decimationRatio_q28)
 {
+	if(decimationRatio_q28 == 0)
+		throw std::invalid_argument("PolyInterpolator::TuneDecimationRatio decimationRatio_q28 invalid");
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
 
@@ -175,6 +179,8 @@ std::vector<int16_t> PolyInterpolator::generatePolyphaseCoeffs(size_t numPhases,
 	return linearCoeffs;
 }
 
+// No sanity checks (for performance)
+// Output write size is n/decim_ratio and not checked!
 size_t PolyInterpolator::processBlock(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;

@@ -69,6 +69,10 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 {
 	m_phase_mask = m_num_phases - 1;
 
+	if (decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
+		throw std::invalid_argument("PolyDecimator::PolyDecimator decimationRatio_q28 invalid");
+	}
+
 	std::vector<int16_t> linearCoeffs;
 	double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
 	int mode = 1;
@@ -128,6 +132,9 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 // For fast fine-tuning without filter update
 void PolyDecimator::TuneDecimationRatio(uint32_t decimationRatio_q28)
 {
+	if (decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
+		throw std::invalid_argument("PolyDecimator::TuneDecimationRatio decimationRatio_q28 invalid");
+	}
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
 

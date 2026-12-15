@@ -7,7 +7,7 @@
 
 namespace anysoap {
 
-enum class HbMode {
+enum class HbModeI {
 	InFsDiv64_Att70dB,
 	InFsDiv32_Att55dB,
 	InFsDiv16_Att85dB,
@@ -19,7 +19,7 @@ class HalfbandInterpolator {
 public:
 	HalfbandInterpolator();
 	//void SetMode(int mode);
-	void SetMode(HbMode mode);
+	void SetMode(HbModeI mode);
 
 	size_t processBlock(int16_t* d_in, size_t n, int16_t* d_out);
 

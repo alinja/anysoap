@@ -65,6 +65,7 @@ static void fft_print(int16_t* d, int n)
 
 	fftw_plan p_forward = fftw_plan_dft_1d(n, in, out, FFTW_FORWARD, FFTW_MEASURE);
 	fftw_execute(p_forward);
+	fftw_destroy_plan(p_forward);
 
 	int binsize = 16;
 	for (int i = 0; i < n; i+=binsize) {
@@ -99,8 +100,10 @@ static void fft_print(int16_t* d, int n)
 	float dbfs = 20*log10(rms/(0x7fff));
 	std::cout << "FFTRms: " << rms << "\t" << dbfs << " dBfs" << std::endl;
 
-
+	fftw_free(in);
+	fftw_free(out);
 }
+
 static void sum_print(int16_t* d, size_t n)
 {
 	int64_t sum = 0;
@@ -181,12 +184,16 @@ int main(int argc, char *argv[])
 	(void)argc;
 	(void)argv;
 	try {
+		// FM radio decoding to audio rate
 		gFmDemod = new FmDemodulator(75000.0/fs_demod);
 		gFmDecoder = new FmRadioMpxDecoder();
 		gDecim = new anysoap::PolyDecimator(0x60000000, 1);
 		TestRxHandler rxCallBack = TestRxHandler();
+
+		// audio output
 		gAlsa = new AlsaThread("default", 48000, 2);
 
+		// Soapy device settings
 		anysoap::Soapy sdr = anysoap::Soapy(" ");
 		sdr.Locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
 		sdr.Locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
