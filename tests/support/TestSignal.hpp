@@ -9,10 +9,10 @@ namespace anysoap_test {
 
 // Deterministic non-periodic pattern: I[k] = k, Q[k] = -3*k (wrapped to int16), k = first_index + sample index.
 // Swapped, duplicated or dropped samples/channels change the output.
-void fill_pattern(int16_t* d, size_t n, size_t first_index);
+void fill_pattern(int16_t* iq, size_t n, size_t first_index);
 
 // Complex tone at f cycles/sample. phase is carried between calls.
-void make_tone(int16_t* d, size_t n, double f, double amp, double& phase);
+void make_tone(int16_t* iq, size_t n, double f, double amp, double& phase);
 
 // n complex samples of a tone at f cycles/sample, starting at phase 0
 std::vector<int16_t> tone_vector(size_t n, double f, double amp);
@@ -21,14 +21,14 @@ std::vector<int16_t> tone_vector(size_t n, double f, double amp);
 double wrap_freq(double f);
 
 // RMS magnitude of n complex samples (a complex tone of amplitude A has rms A)
-double rms(const int16_t* d, size_t n);
+double rms(const int16_t* iq, size_t n);
 
 // Largest deviation, in cycles, of any sample-to-sample phase advance from the expected f cycles/sample,
 // ignoring the first skip samples. Catches phase resets/discontinuities at block boundaries.
-double max_phase_step_error(const int16_t* d, size_t n, double f, size_t skip);
+double max_phase_step_error(const int16_t* iq, size_t n, double f, size_t skip);
 
 // Frequency in cycles/sample from mean sample-to-sample phase advance, ignoring the first skip samples
-double estimate_freq(const int16_t* d, size_t n, size_t skip);
+double estimate_freq(const int16_t* iq, size_t n, size_t skip);
 
 struct ToneMeasure {
 	double amp;  // amplitude of the complex tone, in the units of the samples
@@ -38,7 +38,7 @@ struct ToneMeasure {
 // Amplitude of the complex tone near f (cycles/sample) in n samples. Uses a Hann-windowed correlation
 // at the frequency, refined within +-search_bins FFT bins around f (0 = measure exactly at f). Other
 // tones further than a few bins away do not leak into the result.
-ToneMeasure measure_tone(const int16_t* d, size_t n, double f, double search_bins = 0.5);
+ToneMeasure measure_tone(const int16_t* iq, size_t n, double f, double search_bins = 0.5);
 
 // 20*log10 of an amplitude ratio
 double to_db(double amplitude_ratio);

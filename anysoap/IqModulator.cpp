@@ -27,7 +27,7 @@ IqModulator::~IqModulator()
 		delete[] m_sincos_lut;
 }
 
-size_t IqModulator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
+size_t IqModulator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out)
 {
 	size_t oidx = 0;
 	const size_t shift = m_sincos_lut_shift;
@@ -35,8 +35,8 @@ size_t IqModulator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 	const int32_t round_compensation = 0;//x8000;
 
 	for(size_t i = 0; i < n; ++i) {
-		int16_t sample_i = d_in[i << 1];
-		int16_t sample_q = d_in[(i << 1) + 1];
+		int16_t sample_i = iq_in[i << 1];
+		int16_t sample_q = iq_in[(i << 1) + 1];
 
 		int16_t cos_value = m_sincos_lut[((m_phase_acc >> shift) & mask)*2];
 		int16_t sin_value = m_sincos_lut[((m_phase_acc >> shift) & mask)*2 + 1];
@@ -49,15 +49,15 @@ size_t IqModulator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 		int32_t real_out = cos_value*sample_i - sin_value*sample_q + round_compensation;
 		int32_t imag_out = cos_value*sample_q + sin_value*sample_i + round_compensation;
 		
-		d_out[oidx*2]   = real_out >> 15;
-		d_out[oidx*2+1] = imag_out >> 15;
+		iq_out[oidx*2]   = real_out >> 15;
+		iq_out[oidx*2+1] = imag_out >> 15;
 
 		/*//complex multiplication
 		float real_out = cos_value_f*sample_i - sin_value_f*sample_q + round_compensation;
 		float imag_out = cos_value_f*sample_q + sin_value_f*sample_i + round_compensation;
 		
-		d_out[oidx*2]   = real_out;
-		d_out[oidx*2+1] = imag_out;*/
+		iq_out[oidx*2]   = real_out;
+		iq_out[oidx*2+1] = imag_out;*/
 		oidx += 1;
 	}
 

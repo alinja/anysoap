@@ -100,22 +100,22 @@ void HalfbandDecimator::set_mode(HbMode mode)
 }
 
 
-size_t HalfbandDecimator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	switch(m_mode) {
 	case 3:
-		return process_block3_tapb(d_in, n, d_out);
+		return process_block_3tapb(iq_in, n, iq_out);
 	case 7:
-		return process_block7_tap(d_in, n, d_out);
+		return process_block_7tap(iq_in, n, iq_out);
 	case 15:
-		return process_block15_tap(d_in, n, d_out);
+		return process_block_15tap(iq_in, n, iq_out);
 	default:
-		return process_block_fir(d_in, n, d_out);
+		return process_block_fir(iq_in, n, iq_out);
 	}
 }
 
 
-size_t HalfbandDecimator::process_block_fir(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandDecimator::process_block_fir(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -123,8 +123,8 @@ size_t HalfbandDecimator::process_block_fir(int16_t* d_in, size_t n, int16_t* d_
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1];
-		int16_t sample_q = d_in[(i << 1) + 1];
+		int16_t sample_i = iq_in[i << 1];
+		int16_t sample_q = iq_in[(i << 1) + 1];
 		m_ring_wridx = (m_ring_wridx - 1) & mask;
 		m_ring_buffer_i[m_ring_wridx] = sample_i;
 		m_ring_buffer_q[m_ring_wridx] = sample_q;
@@ -144,8 +144,8 @@ size_t HalfbandDecimator::process_block_fir(int16_t* d_in, size_t n, int16_t* d_
 			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 
-			d_out[oidx]     = acc_i;
-			d_out[oidx + 1] = acc_q;
+			iq_out[oidx]     = acc_i;
+			iq_out[oidx + 1] = acc_q;
 			oidx += 2;
 		}
 	}
@@ -153,7 +153,7 @@ size_t HalfbandDecimator::process_block_fir(int16_t* d_in, size_t n, int16_t* d_
 	return (oidx)/2;
 }
 
-size_t HalfbandDecimator::process_block3_tap(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandDecimator::process_block_3tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -161,8 +161,8 @@ size_t HalfbandDecimator::process_block3_tap(int16_t* d_in, size_t n, int16_t* d
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1];
-		int16_t sample_q = d_in[(i << 1) + 1];
+		int16_t sample_i = iq_in[i << 1];
+		int16_t sample_q = iq_in[(i << 1) + 1];
 		m_ring_wridx = (m_ring_wridx - 1) & mask;
 		m_ring_buffer_i[m_ring_wridx] = sample_i;
 		m_ring_buffer_q[m_ring_wridx] = sample_q;
@@ -190,8 +190,8 @@ size_t HalfbandDecimator::process_block3_tap(int16_t* d_in, size_t n, int16_t* d
 			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 
-			d_out[oidx*2]     = acc_i;
-			d_out[oidx*2 + 1] = acc_q;
+			iq_out[oidx*2]     = acc_i;
+			iq_out[oidx*2 + 1] = acc_q;
 			oidx += 1;
 		}
 	}
@@ -199,7 +199,7 @@ size_t HalfbandDecimator::process_block3_tap(int16_t* d_in, size_t n, int16_t* d
 	return oidx;
 }
 
-size_t HalfbandDecimator::process_block3_tapb(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandDecimator::process_block_3tapb(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	//const size_t mask = m_ring_mask >> 1;
@@ -207,8 +207,8 @@ size_t HalfbandDecimator::process_block3_tapb(int16_t* d_in, size_t n, int16_t* 
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1];
-		int16_t sample_q = d_in[(i << 1) + 1];
+		int16_t sample_i = iq_in[i << 1];
+		int16_t sample_q = iq_in[(i << 1) + 1];
 		/*m_ring_wridx = (m_ring_wridx - 1) & mask;
 		m_ring_buffer_i[m_ring_wridx] = sample_i;
 		m_ring_buffer_q[m_ring_wridx] = sample_q;
@@ -237,8 +237,8 @@ size_t HalfbandDecimator::process_block3_tapb(int16_t* d_in, size_t n, int16_t* 
 			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 
-			d_out[oidx*2]     = acc_i;
-			d_out[oidx*2 + 1] = acc_q;
+			iq_out[oidx*2]     = acc_i;
+			iq_out[oidx*2 + 1] = acc_q;
 			oidx += 1;
 		}
 		m_prev_i2 = m_prev_i1;
@@ -250,7 +250,7 @@ size_t HalfbandDecimator::process_block3_tapb(int16_t* d_in, size_t n, int16_t* 
 	return oidx;
 }
 
-size_t HalfbandDecimator::process_block7_tap(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandDecimator::process_block_7tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -258,8 +258,8 @@ size_t HalfbandDecimator::process_block7_tap(int16_t* d_in, size_t n, int16_t* d
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1];
-		int16_t sample_q = d_in[(i << 1) + 1];
+		int16_t sample_i = iq_in[i << 1];
+		int16_t sample_q = iq_in[(i << 1) + 1];
 		m_ring_wridx = (m_ring_wridx - 1) & mask;
 		m_ring_buffer_i [m_ring_wridx] = sample_i;
 		m_ring_buffer_q[m_ring_wridx] = sample_q;
@@ -294,8 +294,8 @@ size_t HalfbandDecimator::process_block7_tap(int16_t* d_in, size_t n, int16_t* d
 			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 
-			d_out[oidx*2]     = acc_i;
-			d_out[oidx*2 + 1] = acc_q;
+			iq_out[oidx*2]     = acc_i;
+			iq_out[oidx*2 + 1] = acc_q;
 			oidx += 1;
 		}
 	}
@@ -303,7 +303,7 @@ size_t HalfbandDecimator::process_block7_tap(int16_t* d_in, size_t n, int16_t* d
 	return oidx;
 }
 
-size_t HalfbandDecimator::process_block15_tap(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandDecimator::process_block_15tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -311,8 +311,8 @@ size_t HalfbandDecimator::process_block15_tap(int16_t* d_in, size_t n, int16_t* 
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1];
-		int16_t sample_q = d_in[(i << 1) + 1];
+		int16_t sample_i = iq_in[i << 1];
+		int16_t sample_q = iq_in[(i << 1) + 1];
 		m_ring_wridx = (m_ring_wridx - 1) & mask;
 		m_ring_buffer_i [m_ring_wridx] = sample_i;
 		m_ring_buffer_q[m_ring_wridx] = sample_q;
@@ -358,8 +358,8 @@ size_t HalfbandDecimator::process_block15_tap(int16_t* d_in, size_t n, int16_t* 
 			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
 
-			d_out[oidx*2]     = acc_i;
-			d_out[oidx*2 + 1] = acc_q;
+			iq_out[oidx*2]     = acc_i;
+			iq_out[oidx*2 + 1] = acc_q;
 			oidx += 1;
 		}
 	}

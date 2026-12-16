@@ -19,13 +19,13 @@ namespace anysoap_test {
 
 class RxCollector : public anysoap::RxCallbackIf {
 public:
-	void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs) override
+	void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs) override
 	{
 		(void)flags;
 		(void)timeNs;
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
-			m_data.insert(m_data.end(), d, d + n * 2);
+			m_data.insert(m_data.end(), iq, iq + n * 2);
 			m_lens.push_back(n);
 		}
 		m_cv.notify_all();

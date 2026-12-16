@@ -53,14 +53,14 @@ bool save_iq_int16_to_octave(const std::string& filename, const int16_t* raw_dat
 }
 
 #include <fftw3.h>
-static void fft_print(int16_t* d, int n)
+static void fft_print(int16_t* iq, int n)
 {
 	fftw_complex* in  = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
 	fftw_complex* out = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
 
 	for(int i = 0; i < n; ++i) {
-		in[i][0] = d[i*2];
-		in[i][1] = d[i*2+1];
+		in[i][0] = iq[i*2];
+		in[i][1] = iq[i*2+1];
 	}
 
 	fftw_plan p_forward = fftw_plan_dft_1d(n, in, out, FFTW_FORWARD, FFTW_MEASURE);
@@ -104,12 +104,12 @@ static void fft_print(int16_t* d, int n)
 	fftw_free(out);
 }
 
-static void sum_print(int16_t* d, size_t n)
+static void sum_print(int16_t* iq, size_t n)
 {
 	int64_t sum = 0;
 	for(size_t idx = 0; idx < n; idx++) {
-		int16_t i = d[idx*2];
-		int16_t q = d[idx*2+1];
+		int16_t i = iq[idx*2];
+		int16_t q = iq[idx*2+1];
 		//std::cout << i << " " << q << std::endl;
 		int64_t ampl2 = i*i + q*q;
 		sum += ampl2;
@@ -128,10 +128,10 @@ anysoap::PolyDecimator *gDecim;
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs);
+	virtual void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs);
 };
 
-void TestRxHandler::anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs)
+void TestRxHandler::anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs)
 {
 	(void)flags;
 	(void)timeNs;
@@ -142,7 +142,7 @@ void TestRxHandler::anysoap_rx_callback(int16_t* d, size_t n, int flags, long lo
 	int16_t buf_mpx_baseband[1024*16];
 	int16_t buf_audio[1024*16];
 
-	size_t n_dem = gFmDemod->process_block(d, n, buf_dem);
+	size_t n_dem = gFmDemod->process_block(iq, n, buf_dem);
 	size_t n_mpx_baseband = gDecim->process_block(buf_dem, n_dem, buf_mpx_baseband);
 	size_t n_audio = gFmDecoder->process_block(buf_mpx_baseband, n_mpx_baseband, buf_audio);
 	
@@ -156,15 +156,15 @@ void TestRxHandler::anysoap_rx_callback(int16_t* d, size_t n, int flags, long lo
 		auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time).count();
 		if(elapsed_ms > 200) {
 			if(n>=256) {
-				fft_print(d, 256);
+				fft_print(iq, 256);
 			}
-			sum_print(d, n);
+			sum_print(iq, n);
 			
 			std::cout << "===== N=" << n << " " << elapsed_ms << "ms fs: " << (sample_ctr*0.001/elapsed_ms) << " MSPS" << std::endl;
 			//read with f=dlmread('capt.txt'); freqz(f/2^15); stem(f)
-			save_iq_int16_to_octave("capt.txt", d, n);
+			save_iq_int16_to_octave("capt.txt", iq, n);
 			
-			//read with f=dlmread('capt.txt'); freqz(f/2^15); d=dlmread('demod.txt'); stem(d)
+			//read with f=dlmread('capt.txt'); freqz(f/2^15); iq=dlmread('demod.txt'); stem(iq)
 			save_iq_int16_to_octave("demod.txt", buf_audio, n_audio);
 
 			start_time = now;

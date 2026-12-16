@@ -12,12 +12,12 @@ FmRadioMpxDecoder::FmRadioMpxDecoder()
 	m_prev_q = 0;
 }
 
-size_t FmRadioMpxDecoder::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t FmRadioMpxDecoder::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 
 	for(size_t i = 0; i < n; ++i) {
-		int16_t sample_i = d_in[i << 1];
+		int16_t sample_i = iq_in[i << 1];
 		
 		// TODO(fm): stereo pilot decode etc.
 		
@@ -29,8 +29,8 @@ size_t FmRadioMpxDecoder::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 		m_prev_out_i = new_sample_i;
 		m_prev_i = sample_i;
 
-		d_out[oidx*2]   = new_sample_i;
-		d_out[oidx*2+1] = new_sample_i;
+		iq_out[oidx*2]   = new_sample_i;
+		iq_out[oidx*2+1] = new_sample_i;
 		oidx += 1;
 	}
 

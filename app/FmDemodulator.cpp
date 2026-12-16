@@ -148,14 +148,14 @@ int32_t fast_atan2_i32_16bit(int32_t y, int32_t x) {
 
 
 //Full angle calculation
-size_t FmDemodulator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t FmDemodulator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1] >> 1;
-		int16_t sample_q = d_in[(i << 1) + 1] >> 1;
+		int16_t sample_i = iq_in[i << 1] >> 1;
+		int16_t sample_q = iq_in[(i << 1) + 1] >> 1;
 		
 		// delta = sample/prev without dividing by abs(prev)^2 = sample*prev':
 		int32_t delta_i = sample_i*m_prev_i + sample_q*m_prev_q;
@@ -169,8 +169,8 @@ size_t FmDemodulator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 		//std::cout << "delta_q " << delta_q << " " << delta_i << std::endl;
 		//std::cout << "delta_phase " << delta_phase << " " << delta_phase2 << std::endl;
 		
-		d_out[oidx*2]   = delta_phase * m_deltaphi_maxdeviation;
-		d_out[oidx*2+1] = 0;
+		iq_out[oidx*2]   = delta_phase * m_deltaphi_maxdeviation;
+		iq_out[oidx*2+1] = 0;
 		oidx += 1;
 	}
 
@@ -178,14 +178,14 @@ size_t FmDemodulator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 }
 
 // Output imaginary part of diff, works monotonically to about pi/2, usable for binary FSK
-size_t FmDemodulator::process_block2(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t FmDemodulator::process_block_2(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1] >> 1;
-		int16_t sample_q = d_in[(i << 1) + 1] >> 1;
+		int16_t sample_i = iq_in[i << 1] >> 1;
+		int16_t sample_q = iq_in[(i << 1) + 1] >> 1;
 		
 		// delta = sample/prev without dividing by abs(prev)^2 = sample*prev':
 		//int32_t delta_i = sample_i*m_prev_i + sample_q*m_prev_q;
@@ -200,10 +200,10 @@ size_t FmDemodulator::process_block2(int16_t* d_in, size_t n, int16_t* d_out)
 		m_prev_q = sample_q;
 		
 		
-		d_out[oidx*2]   = delta_q;
-		d_out[oidx*2+1] = 0;
-		//d_out[oidx*2]   = delta_i;
-		//d_out[oidx*2+1] = delta_q;
+		iq_out[oidx*2]   = delta_q;
+		iq_out[oidx*2+1] = 0;
+		//iq_out[oidx*2]   = delta_i;
+		//iq_out[oidx*2+1] = delta_q;
 		oidx += 1;
 	}
 

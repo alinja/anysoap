@@ -21,17 +21,17 @@ public:
 	static TxSource pattern() { return TxSource(Mode::Pattern, 0.0, 0.0); }
 	static TxSource tone(double f, double amp) { return TxSource(Mode::Tone, f, amp); }
 
-	size_t anysoap_tx_callback(int16_t* d, size_t n, int& flags, long long& timeNs) override
+	size_t anysoap_tx_callback(int16_t* iq, size_t n, int& flags, long long& timeNs) override
 	{
 		(void)flags;
 		(void)timeNs;
 		if(m_mode == Mode::Pattern) {
-			fill_pattern(d, n, m_total);
+			fill_pattern(iq, n, m_total);
 		} else {
-			make_tone(d, n, m_f, m_amp, m_phase);
+			make_tone(iq, n, m_f, m_amp, m_phase);
 		}
 		m_requests.push_back(n);
-		m_data.insert(m_data.end(), d, d + n * 2);
+		m_data.insert(m_data.end(), iq, iq + n * 2);
 		m_total += n;
 		return n;
 	}

@@ -21,13 +21,13 @@ public:
 	//void set_mode(int mode);
 	void set_mode(HbMode mode);
 
-	size_t process_block(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t process_block(int16_t* iq_in, size_t n, int16_t* iq_out);
 
-	size_t process_block_fir(int16_t* d_in, size_t n, int16_t* d_out);
-	size_t process_block3_tap(int16_t* d_in, size_t n, int16_t* d_out);
-	size_t process_block3_tapb(int16_t* d_in, size_t n, int16_t* d_out);
-	size_t process_block7_tap(int16_t* d_in, size_t n, int16_t* d_out);
-	size_t process_block15_tap(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t process_block_fir(int16_t* iq_in, size_t n, int16_t* iq_out);
+	size_t process_block_3tap(int16_t* iq_in, size_t n, int16_t* iq_out);
+	size_t process_block_3tapb(int16_t* iq_in, size_t n, int16_t* iq_out);
+	size_t process_block_7tap(int16_t* iq_in, size_t n, int16_t* iq_out);
+	size_t process_block_15tap(int16_t* iq_in, size_t n, int16_t* iq_out);
 
 private:
 	size_t m_taps;

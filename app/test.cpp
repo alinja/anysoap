@@ -51,14 +51,14 @@ bool save_iq_int16_to_octave(const std::string& filename, const int16_t* raw_dat
 }
 
 #include <fftw3.h>
-static void fft_print(int16_t* d, int n)
+static void fft_print(int16_t* iq, int n)
 {
 	fftw_complex* in  = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
 	fftw_complex* out = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
 
 	for(int i = 0; i < n; ++i) {
-		in[i][0] = d[i*2];
-		in[i][1] = d[i*2+1];
+		in[i][0] = iq[i*2];
+		in[i][1] = iq[i*2+1];
 	}
 
 	fftw_plan p_forward = fftw_plan_dft_1d(n, in, out, FFTW_FORWARD, FFTW_MEASURE);
@@ -99,12 +99,12 @@ static void fft_print(int16_t* d, int n)
 
 
 }
-static void sum_print(int16_t* d, size_t n)
+static void sum_print(int16_t* iq, size_t n)
 {
 	int64_t sum = 0;
 	for(size_t idx = 0; idx < n; idx++) {
-		int16_t i = d[idx*2];
-		int16_t q = d[idx*2+1];
+		int16_t i = iq[idx*2];
+		int16_t q = iq[idx*2+1];
 		//std::cout << i << " " << q << std::endl;
 		int64_t ampl2 = i*i + q*q;
 		sum += ampl2;
@@ -118,10 +118,10 @@ static void sum_print(int16_t* d, size_t n)
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs);
+	virtual void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs);
 };
 
-void TestRxHandler::anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs)
+void TestRxHandler::anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs)
 {
 	(void)flags;
 	(void)timeNs;
@@ -141,13 +141,13 @@ void TestRxHandler::anysoap_rx_callback(int16_t* d, size_t n, int flags, long lo
 		if(elapsed_ms > 200) {
 			
 			if(n>=512) {
-				fft_print(d, 512);
+				fft_print(iq, 512);
 			}
-			sum_print(d, n);
+			sum_print(iq, n);
 			
 			std::cout << "===== N=" << n << " " << elapsed_ms << "ms fs: " << (sample_ctr*0.001/elapsed_ms) << " MSPS" << std::endl;
 			//read with f=dlmread('capt.txt'); freqz(f/2^15); stem(f)
-			save_iq_int16_to_octave("capt.txt", d, n);
+			save_iq_int16_to_octave("capt.txt", iq, n);
 
 			start_time = now;
 			sample_ctr = 0;

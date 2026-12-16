@@ -15,8 +15,8 @@ class IqCompensator {
 public:
 	IqCompensator();
 
-	size_t process_block(int16_t* d_in, size_t n, int16_t* d_out);
-	//size_t process_block2(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t process_block(int16_t* iq_in, size_t n, int16_t* iq_out);
+	//size_t process_block_2(int16_t* iq_in, size_t n, int16_t* iq_out);
 
 private:
 	//int32_t m_dc_acc_i;

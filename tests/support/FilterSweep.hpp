@@ -165,12 +165,12 @@ inline ToneRun run_rx_tone(const RxCase& c, const RxPlan& plan, double f_in, dou
 	REQUIRE(std::fabs(static_cast<double>(n) - k_in / plan.ratio) <= 4.0); // the table agrees with the library
 	REQUIRE(n >= kSkipTransient + n_out);
 
-	const int16_t* d = out.data.data() + 2 * kSkipTransient;
+	const int16_t* iq = out.data.data() + 2 * kSkipTransient;
 	ToneRun r;
-	r.amp = measure_tone(d, n_out, g).amp;
+	r.amp = measure_tone(iq, n_out, g).amp;
 	const double probes[] = {0.10, -0.13, 0.31};
 	for(double off : probes) {
-		r.floor = std::max(r.floor, measure_tone(d, n_out, wrap_freq(g + off)).amp);
+		r.floor = std::max(r.floor, measure_tone(iq, n_out, wrap_freq(g + off)).amp);
 	}
 	return r;
 }
@@ -334,10 +334,10 @@ inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double
 	actual_ratio = tx_actual_ratio(q28);
 
 	REQUIRE(out.capture.size() / 2 >= kSkipTransient + kPassbandOut);
-	const int16_t* d = out.capture.data() + 2 * kSkipTransient;
+	const int16_t* iq = out.capture.data() + 2 * kSkipTransient;
 
 	TxMeasure m;
-	m.wanted = measure_tone(d, kPassbandOut, f_in / actual_ratio).amp;
+	m.wanted = measure_tone(iq, kPassbandOut, f_in / actual_ratio).amp;
 	if(with_images) {
 		// Images of a tone at f_in are at (k + f_in)/ratio, k != 0, as far as they fit below Nyquist
 		const int kmax = static_cast<int>(std::ceil(actual_ratio / 2)) + 1;
@@ -346,7 +346,7 @@ inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double
 			if(k == 0 || std::fabs(f) > 0.499) {
 				continue;
 			}
-			const double a = measure_tone(d, kPassbandOut, f).amp;
+			const double a = measure_tone(iq, kPassbandOut, f).amp;
 			m.images++;
 			if(a > m.worst_image) {
 				m.worst_image = a;

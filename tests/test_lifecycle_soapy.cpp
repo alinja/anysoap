@@ -12,6 +12,10 @@ using namespace anysoap_test;
 
 namespace {
 
+// write_tx_blocking() treats a positive timeout as an overall deadline for the whole buffer.
+// Keep it generous so scheduler delays under parallel test load cannot expire it between chunks.
+const int kWriteTimeoutUs = 100000;
+
 // Every stream I/O entry point of Soapy must refuse to run without a usable stream
 void check_all_io_throws(anysoap::Soapy& sdr)
 {
@@ -204,7 +208,7 @@ TEST(Lifecycle_Soapy_PartialWriteLoop,
 	fill_pattern(input.data(), 32, 0);
 
 	set_context("write 32 samples with 7 accepted per call -> 5 calls, all data in order");
-	CHECK_EQ(sdr.write_tx_blocking(input.data(), 32, 1000), 32);
+	CHECK_EQ(sdr.write_tx_blocking(input.data(), 32, kWriteTimeoutUs), 32);
 	CHECK_EQ(fake.tx_write_calls, size_t(5));
 	CHECK_EQ(fake.tx_total, size_t(32));
 	CHECK(fake.tx_capture == input);
@@ -233,7 +237,7 @@ TEST(Lifecycle_Soapy_PartialTimedWrite,
 
 	int flags = SOAPY_SDR_HAS_TIME;
 	set_context("write 10 samples in 4 calls -> first timed, rest untimed");
-	CHECK_EQ(sdr.write_tx_blocking(input.data(), 10, 1000, flags, 1000LL), 10);
+	CHECK_EQ(sdr.write_tx_blocking(input.data(), 10, kWriteTimeoutUs, flags, 1000LL), 10);
 	REQUIRE_EQ(fake.tx_write_flags_calls.size(), size_t(4));
 	CHECK_EQ(fake.tx_write_flags_calls[0], SOAPY_SDR_HAS_TIME);
 	CHECK_EQ(fake.tx_write_timeNs_calls[0], 1000LL);
@@ -262,7 +266,7 @@ TEST(Lifecycle_Soapy_PartialWriteErrors,
 	fill_pattern(input.data(), 32, 0);
 
 	set_context("device returns SOAPY_SDR_TIMEOUT -> returned unchanged, nothing written");
-	CHECK_EQ(sdr.write_tx_blocking(input.data(), 32, 1000), static_cast<int>(SOAPY_SDR_TIMEOUT));
+	CHECK_EQ(sdr.write_tx_blocking(input.data(), 32, kWriteTimeoutUs), static_cast<int>(SOAPY_SDR_TIMEOUT));
 	CHECK_EQ(fake.tx_total, size_t(0));
 
 	set_context("third call fails after 14 samples -> SOAPY_SDR_UNDERFLOW, 14 written");
@@ -270,7 +274,7 @@ TEST(Lifecycle_Soapy_PartialWriteErrors,
 	fake.tx_ret_override = 7;
 	fake.tx_fail_on_call = 3;
 	fake.tx_fail_code = SOAPY_SDR_UNDERFLOW;
-	CHECK_EQ(sdr.write_tx_blocking(input.data(), 32, 1000), static_cast<int>(SOAPY_SDR_UNDERFLOW));
+	CHECK_EQ(sdr.write_tx_blocking(input.data(), 32, kWriteTimeoutUs), static_cast<int>(SOAPY_SDR_UNDERFLOW));
 	CHECK_EQ(fake.tx_total, size_t(14));
 	CHECK_EQ(fake.tx_write_calls, size_t(2));
 }

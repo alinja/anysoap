@@ -22,14 +22,14 @@ namespace anysoap_test {
 // RX callback that counts deliveries and keeps only the first capture_limit samples
 class RxProbe : public anysoap::RxCallbackIf {
 public:
-	void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs) override
+	void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs) override
 	{
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
 			const size_t have = m_head.size() / 2;
 			if(have < m_capture_limit) {
 				const size_t take = std::min(n, m_capture_limit - have);
-				m_head.insert(m_head.end(), d, d + take * 2);
+				m_head.insert(m_head.end(), iq, iq + take * 2);
 			}
 			m_samples += n;
 			m_callbacks++;
@@ -76,9 +76,9 @@ class TxProbe : public anysoap::TxCallbackIf {
 public:
 	TxProbe(double f, double amp) : m_f(f), m_amp(amp) {}
 
-	size_t anysoap_tx_callback(int16_t* d, size_t n, int& flags, long long& timeNs) override
+	size_t anysoap_tx_callback(int16_t* iq, size_t n, int& flags, long long& timeNs) override
 	{
-		make_tone(d, n, m_f, m_amp, m_phase);
+		make_tone(iq, n, m_f, m_amp, m_phase);
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
 			m_samples += n;

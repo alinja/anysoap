@@ -270,10 +270,10 @@ int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, cons
 		}
 
 		flags = st.tx_write_flags_out;
-		const int16_t* d = static_cast<const int16_t*>(buffs[0]);
+		const int16_t* iq = static_cast<const int16_t*>(buffs[0]);
 		const size_t have = st.tx_capture.size() / 2;
 		const size_t store = st.tx_capture_limit > have ? std::min(accepted, st.tx_capture_limit - have) : 0;
-		st.tx_capture.insert(st.tx_capture.end(), d, d + store * 2);
+		st.tx_capture.insert(st.tx_capture.end(), iq, iq + store * 2);
 		st.tx_total += accepted;
 		st.tx_write_calls++;
 		st.tx_max_write = std::max(st.tx_max_write, accepted);

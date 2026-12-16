@@ -62,9 +62,9 @@ TEST(Filter_MeasureToneSelfTest,
 	const Tone tones[] = {{0.1234, 28000.0}, {-0.4321, 1000.0}, {0.0771, 10.0}};
 	for(const Tone& t : tones) {
 		set_context(cat("single tone f=", t.f, " amp=", t.amp, " -> expect amp within 0.2% + 0.02, freq within 1e-6"));
-		const std::vector<int16_t> d = tone_vector(n, t.f, t.amp);
+		const std::vector<int16_t> iq = tone_vector(n, t.f, t.amp);
 		// start the search off to the side, to see it refine
-		const ToneMeasure m = measure_tone(d.data(), n, t.f + 0.4 / n);
+		const ToneMeasure m = measure_tone(iq.data(), n, t.f + 0.4 / n);
 		CHECK_NEAR(m.amp, t.amp, t.amp * 0.002 + 0.02);
 		CHECK_NEAR(m.freq, t.f, 1e-6);
 	}
@@ -76,16 +76,16 @@ TEST(Filter_MeasureToneSelfTest,
 	for(double db : levels_db) {
 		const double a2 = 28000.0 * std::pow(10.0, db / 20.0);
 		set_context(cat("28000 at ", f1, " plus ", db, " dB (", a2, ") at ", f2, " -> expect weak tone within 15%"));
-		std::vector<int16_t> d(n * 2);
+		std::vector<int16_t> iq(n * 2);
 		for(size_t i = 0; i < n; i++) {
 			const double p1 = 2 * M_PI * f1 * i;
 			const double p2 = 2 * M_PI * f2 * i;
-			d[2 * i] = static_cast<int16_t>(std::lround(28000.0 * std::cos(p1) + a2 * std::cos(p2)));
-			d[2 * i + 1] = static_cast<int16_t>(std::lround(28000.0 * std::sin(p1) + a2 * std::sin(p2)));
+			iq[2 * i] = static_cast<int16_t>(std::lround(28000.0 * std::cos(p1) + a2 * std::cos(p2)));
+			iq[2 * i + 1] = static_cast<int16_t>(std::lround(28000.0 * std::sin(p1) + a2 * std::sin(p2)));
 		}
-		CHECK_NEAR(measure_tone(d.data(), n, f2).amp, a2, a2 * 0.15);
-		CHECK_NEAR(measure_tone(d.data(), n, f1).amp, 28000.0, 28000.0 * 0.002);
-		CHECK_LE(measure_tone(d.data(), n, 0.37).amp, 0.05); // nothing there: the noise floor
+		CHECK_NEAR(measure_tone(iq.data(), n, f2).amp, a2, a2 * 0.15);
+		CHECK_NEAR(measure_tone(iq.data(), n, f1).amp, 28000.0, 28000.0 * 0.002);
+		CHECK_LE(measure_tone(iq.data(), n, 0.37).amp, 0.05); // nothing there: the noise floor
 	}
 }
 

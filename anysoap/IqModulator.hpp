@@ -19,7 +19,7 @@ public:
 	IqModulator(double freq_normalized, int phase_bits = 12);
 	~IqModulator();
 
-	size_t process_block(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t process_block(int16_t* iq_in, size_t n, int16_t* iq_out);
 
 private:
 	void init_sincos();

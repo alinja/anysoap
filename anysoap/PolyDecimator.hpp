@@ -25,7 +25,7 @@ public:
 
 	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio);
 
-	size_t process_block(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t process_block(int16_t* iq_in, size_t n, int16_t* iq_out);
 
 	//void reset();
 

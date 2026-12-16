@@ -159,7 +159,7 @@ int Soapy::start_rx(int flags, long long timeNs, size_t numElems)
 	return 1;
 }
 
-static void test_signal(int16_t* d, size_t n)
+static void test_signal(int16_t* iq, size_t n)
 {
 	const bool test_sin = 0;
 	if(test_sin) {
@@ -169,8 +169,8 @@ static void test_signal(int16_t* d, size_t n)
 		for(size_t i=0; i<n; i++) {
 			f_per_fs = 0.00107+0.00000002*sctr;
 			//f_per_fs = 0.007;
-			d[i*2+0] = 20000 * cos(phase);
-			d[i*2+1] = 20000 * sin(phase);
+			iq[i*2+0] = 20000 * cos(phase);
+			iq[i*2+1] = 20000 * sin(phase);
 			phase += 2*M_PI*f_per_fs;
 			sctr++;
 		}
@@ -184,30 +184,30 @@ static void test_signal(int16_t* d, size_t n)
 	const bool test_imp = 0;
 	if(test_imp) {
 		for(size_t i=0; i<n; i++) {
-			d[i*2+0] = 0;
-			d[i*2+1] = 0;
+			iq[i*2+0] = 0;
+			iq[i*2+1] = 0;
 		}
-		d[0] = 30000;
-		d[1] = 30000;
+		iq[0] = 30000;
+		iq[1] = 30000;
 	}
 }
 
 //Waits for n samples to arrive or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1020/2040/4080 depending on latency param . overflow?
-int Soapy::read_rx_blocking(int16_t* d, size_t n, int timeout_us)
+int Soapy::read_rx_blocking(int16_t* iq, size_t n, int timeout_us)
 {
 	int flags = 0;
 	long long timeNs = 0;
-	return read_rx_blocking(d, n, timeout_us, flags, timeNs);
+	return read_rx_blocking(iq, n, timeout_us, flags, timeNs);
 }
 
-int Soapy::read_rx_blocking(int16_t* d, size_t n, int timeout_us, int& flags, long long& timeNs)
+int Soapy::read_rx_blocking(int16_t* iq, size_t n, int timeout_us, int& flags, long long& timeNs)
 {
 	std::lock_guard<std::mutex> lockr(m_mtx_rx);
 	require_rx_stream();
 
 	// Read some samples
 	int ret;
-	void *buffs[] = {d};
+	void *buffs[] = {iq};
 	ret = m_sdr->readStream(m_rxStream, buffs, n, flags, timeNs, timeout_us);
 	if(ret < -1) {
 		if(ret == -4 )
@@ -223,18 +223,18 @@ int Soapy::read_rx_blocking(int16_t* d, size_t n, int timeout_us, int& flags, lo
 		}
 	}
 
-	test_signal(d, n); //does nothing unless enabled
+	test_signal(iq, n); //does nothing unless enabled
 	return ret;
 }
 
-int Soapy::acq_rx_buffer(int16_t** d, size_t *handle, int timeout_us)
+int Soapy::acq_rx_buffer(int16_t** iq, size_t *handle, int timeout_us)
 {
 	int flags = 0;
 	long long timeNs = 0;
-	return acq_rx_buffer(d, handle, timeout_us, flags, timeNs);
+	return acq_rx_buffer(iq, handle, timeout_us, flags, timeNs);
 }
 
-int Soapy::acq_rx_buffer(int16_t** d, size_t *handle, int timeout_us, int& flags, long long& timeNs)
+int Soapy::acq_rx_buffer(int16_t** iq, size_t *handle, int timeout_us, int& flags, long long& timeNs)
 {
 	std::lock_guard<std::mutex> lockr(m_mtx_rx);
 	require_rx_stream();
@@ -242,7 +242,7 @@ int Soapy::acq_rx_buffer(int16_t** d, size_t *handle, int timeout_us, int& flags
 	// Read some samples
 	int ret;
 
-	ret = m_sdr->acquireReadBuffer(m_rxStream, *handle, (const void **)d, flags, timeNs, timeout_us);
+	ret = m_sdr->acquireReadBuffer(m_rxStream, *handle, (const void **)iq, flags, timeNs, timeout_us);
 	if(ret < -1) {
 		if(ret == -4 )
 			std::cerr << "SOAPY_SDR_OVERFLOW" << std::endl;
@@ -360,13 +360,13 @@ int Soapy::start_tx(int flags, long long timeNs, size_t numElems)
 //device may return a partial write or copy data to two chunks
 //shorter-than chunck writes may send shorter USB packets
 //devices block when max num of buffers are full, and this the only flow control currently
-int Soapy::write_tx_blocking(int16_t* d, size_t n, int timeout_us)
+int Soapy::write_tx_blocking(int16_t* iq, size_t n, int timeout_us)
 {
 	int flags = 0;
-	return write_tx_blocking(d, n, timeout_us, flags, 0);
+	return write_tx_blocking(iq, n, timeout_us, flags, 0);
 }
 
-int Soapy::write_tx_blocking(int16_t* d, size_t n, int timeout_us, int& flags, long long timeNs)
+int Soapy::write_tx_blocking(int16_t* iq, size_t n, int timeout_us, int& flags, long long timeNs)
 {
 	std::lock_guard<std::mutex> lockt(m_mtx_tx);
 	require_tx_stream();
@@ -408,7 +408,7 @@ int Soapy::write_tx_blocking(int16_t* d, size_t n, int timeout_us, int& flags, l
 			}
 		}
 
-		void *buffs[] = {d + written * 2};
+		void *buffs[] = {iq + written * 2};
 		int ret = m_sdr->writeStream(m_txStream, buffs, n - written,
 			chunkFlags, chunkTimeNs, callTimeout);
 

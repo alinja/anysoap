@@ -180,7 +180,7 @@ std::vector<int16_t> PolyDecimator::generate_polyphase_coeffs(size_t numPhases, 
 	return linearCoeffs;
 }
 
-size_t PolyDecimator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t PolyDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	size_t mask = m_ring_mask >> 1;
@@ -192,8 +192,8 @@ size_t PolyDecimator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
-		int16_t sample_i = d_in[i << 1];
-		int16_t sample_q = d_in[(i << 1) + 1];
+		int16_t sample_i = iq_in[i << 1];
+		int16_t sample_q = iq_in[(i << 1) + 1];
 		m_ring_wridx = (m_ring_wridx - 1) & mask;
 		m_ring_buffer_i[m_ring_wridx] = sample_i;
 		m_ring_buffer_q[m_ring_wridx] = sample_q;
@@ -220,8 +220,8 @@ size_t PolyDecimator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 			acc_q = (acc_q + rounding_compensation) >> output_bit_shift;
 
 			//Coefficients guarantee that no overflow happens
-			d_out[oidx*2]   = acc_i;
-			d_out[oidx*2+1] = acc_q;
+			iq_out[oidx*2]   = acc_i;
+			iq_out[oidx*2+1] = acc_q;
 			oidx++;
 		}
 	}
