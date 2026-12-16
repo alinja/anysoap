@@ -149,7 +149,7 @@ TEST(Lifecycle_Tx_Restart,
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	for (int run = 1; run <= 3; run++) {
+	for(int run = 1; run <= 3; run++) {
 		setContext(cat("run ", run, " of 3: Start, stream, Stop"));
 		probe.beginRun();
 		fake.clearTx();
@@ -189,9 +189,9 @@ TEST(Lifecycle_Tx_RestartConfiguration,
 		{"shift -0.1 configured", true, -0.10, kTone - 0.10},
 	};
 
-	for (const Run& r : runs) {
+	for(const Run& r : runs) {
 		setContext(cat(r.what, " -> expect tone at ", r.expected));
-		if (r.configure) {
+		if(r.configure) {
 			tx.SetFrequencyShift(r.shift);
 		}
 		fake.clearTx();

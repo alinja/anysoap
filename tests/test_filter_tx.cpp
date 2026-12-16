@@ -19,7 +19,7 @@ TEST(Filter_Tx_Passband,
 	"gain is flat within +-0.10 dB over +-85% of the input Nyquist, for tones of both signs, "
 	"for integer and fractional ratios")
 {
-	for (double ratio : kRatios) {
+	for(double ratio : kRatios) {
 		txPassband(ratio);
 	}
 }
@@ -29,7 +29,7 @@ TEST(Filter_Tx_ImageRejection,
 	"every image of a tone in the usable band, at (k + f)/ratio, is at least 55 dB below the wanted "
 	"tone, within 1 dB measurement allowance")
 {
-	for (double ratio : kRatios) {
+	for(double ratio : kRatios) {
 		txImages(ratio);
 	}
 }

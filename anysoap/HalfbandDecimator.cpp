@@ -40,7 +40,7 @@ namespace anysoap {
 
 static size_t ceil_exp2(size_t val) {
 	size_t p = 1;
-	while (p < val) {
+	while(p < val) {
 		p <<= 1;
 	}
 	return p;
@@ -121,7 +121,7 @@ size_t HalfbandDecimator::processBlockFir(int16_t* d_in, size_t n, int16_t* d_ou
 	const size_t mask = m_ring_mask >> 1;
 	const int16_t* const filt = m_filter.data();
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
@@ -131,10 +131,10 @@ size_t HalfbandDecimator::processBlockFir(int16_t* d_in, size_t n, int16_t* d_ou
 		m_ring_buffer_i[(mask+1) + m_ring_wridx] = sample_i;
 		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
 
-		if ((m_ring_wridx & 0x01) == 0) {
+		if((m_ring_wridx & 0x01) == 0) {
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
-			for (size_t t = 0; t < m_taps; ++t) {
+			for(size_t t = 0; t < m_taps; ++t) {
 				int16_t coeff = filt[t];
 				size_t idx = (m_ring_wridx + t);
 				acc_i += static_cast<int32_t>(m_ring_buffer_i[idx]) * coeff;
@@ -159,7 +159,7 @@ size_t HalfbandDecimator::processBlock3Tap(int16_t* d_in, size_t n, int16_t* d_o
 	const size_t mask = m_ring_mask >> 1;
 	const int16_t* const filt = m_filter.data();
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
@@ -169,7 +169,7 @@ size_t HalfbandDecimator::processBlock3Tap(int16_t* d_in, size_t n, int16_t* d_o
 		m_ring_buffer_i[(mask+1) + m_ring_wridx] = sample_i;
 		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
 
-		if ((m_ring_wridx & 0x01) == 0) {
+		if((m_ring_wridx & 0x01) == 0) {
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
 			
@@ -205,7 +205,7 @@ size_t HalfbandDecimator::processBlock3Tapb(int16_t* d_in, size_t n, int16_t* d_
 	//const size_t mask = m_ring_mask >> 1;
 	const int16_t* const filt = m_filter.data();
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
@@ -216,7 +216,7 @@ size_t HalfbandDecimator::processBlock3Tapb(int16_t* d_in, size_t n, int16_t* d_
 		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;*/
 		m_ring_wridx++;
 
-		if ((m_ring_wridx & 0x01) == 0) {
+		if((m_ring_wridx & 0x01) == 0) {
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
 
@@ -256,7 +256,7 @@ size_t HalfbandDecimator::processBlock7Tap(int16_t* d_in, size_t n, int16_t* d_o
 	const size_t mask = m_ring_mask >> 1;
 	const int16_t* const filt = m_filter.data();
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
@@ -266,7 +266,7 @@ size_t HalfbandDecimator::processBlock7Tap(int16_t* d_in, size_t n, int16_t* d_o
 		m_ring_buffer_i [(mask+1) + m_ring_wridx] = sample_i;
 		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
 
-		if ((m_ring_wridx & 0x01) == 0) {
+		if((m_ring_wridx & 0x01) == 0) {
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
 			
@@ -309,7 +309,7 @@ size_t HalfbandDecimator::processBlock15Tap(int16_t* d_in, size_t n, int16_t* d_
 	const size_t mask = m_ring_mask >> 1;
 	const int16_t* const filt = m_filter.data();
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
@@ -319,7 +319,7 @@ size_t HalfbandDecimator::processBlock15Tap(int16_t* d_in, size_t n, int16_t* d_
 		m_ring_buffer_i [(mask+1) + m_ring_wridx] = sample_i;
 		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
 
-		if ((m_ring_wridx & 0x01) == 0) {
+		if((m_ring_wridx & 0x01) == 0) {
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
 

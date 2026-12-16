@@ -19,7 +19,7 @@ size_t IqCompensator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 	const int acc_q_size = 32;
 	const int mu_shift = 24;
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
 

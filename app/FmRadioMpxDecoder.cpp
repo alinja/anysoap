@@ -16,10 +16,10 @@ size_t FmRadioMpxDecoder::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 {
 	size_t oidx = 0;
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		int16_t sample_i = d_in[i << 1];
 		
-		//TODO stereo pilot decode etc.
+		// TODO(fm): stereo pilot decode etc.
 		
 		//50us/3.2kHz de-emphasis at 48KHz audio sample rate
 		//int16_t new_sample_i = sample_i;

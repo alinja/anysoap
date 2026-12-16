@@ -34,7 +34,7 @@ size_t IqModulator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 	const size_t mask = m_sincos_lut_mask;
 	const int32_t round_compensation = 0;//x8000;
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
 

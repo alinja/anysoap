@@ -88,7 +88,7 @@ inline RxResult runRx(const std::vector<int16_t>& input, size_t block,
 
 	RxCollector cb;
 	anysoap::RxThread rx(block);
-	if (configure) {
+	if(configure) {
 		configure(rx);
 	}
 	rx.Start(&sdr, &cb);
@@ -120,7 +120,7 @@ inline TxResult runTx(TxSource& source, size_t block, const std::function<void(a
 	sdr.SetupTx();
 
 	anysoap::TxThread tx(block);
-	if (configure) {
+	if(configure) {
 		configure(tx);
 	}
 	tx.Start(&sdr, &source);

@@ -47,7 +47,7 @@ bool verbose()
 void setContext(const std::string& context)
 {
 	g_context = context;
-	if (!context.empty()) {
+	if(!context.empty()) {
 		std::cout << "    case: " << context << std::endl;
 	}
 }
@@ -67,7 +67,7 @@ void fail(const char* file, int line, const std::string& msg)
 	g_test_failures++;
 	// One write for the whole line, so a crash on another thread cannot leave half a line behind
 	std::string text = "  " + std::string(file) + ":" + std::to_string(line) + ": " + msg;
-	if (!g_context.empty()) {
+	if(!g_context.empty()) {
 		text += " [" + g_context + "]";
 	}
 	text += "\n";
@@ -87,18 +87,18 @@ static void printWrapped(const char* label, const char* text)
 	bool line_has_word = false;
 	const std::string t(text);
 	size_t pos = 0;
-	while (pos < t.size()) {
+	while(pos < t.size()) {
 		size_t end = t.find(' ', pos);
-		if (end == std::string::npos) {
+		if(end == std::string::npos) {
 			end = t.size();
 		}
 		const std::string word = t.substr(pos, end - pos);
-		if (line_has_word && line.size() + 1 + word.size() > width) {
+		if(line_has_word && line.size() + 1 + word.size() > width) {
 			std::cout << line << "\n";
 			line = indent;
 			line_has_word = false;
 		}
-		if (line_has_word) {
+		if(line_has_word) {
 			line += " ";
 		}
 		line += word;
@@ -151,12 +151,12 @@ static Outcome runForked(const anysoap_test::TestCase& t, int timeout_s, int& si
 	std::cerr.flush();
 
 	const pid_t pid = fork();
-	if (pid < 0) {
+	if(pid < 0) {
 		std::perror("fork");
 		return Outcome::Fail;
 	}
 
-	if (pid == 0) {
+	if(pid == 0) {
 		// A deliberate crash should not leave core files behind
 		struct rlimit no_core = {0, 0};
 		setrlimit(RLIMIT_CORE, &no_core);
@@ -169,16 +169,16 @@ static Outcome runForked(const anysoap_test::TestCase& t, int timeout_s, int& si
 
 	const auto start = std::chrono::steady_clock::now();
 	int status = 0;
-	for (;;) {
+	for(;;) {
 		const pid_t r = waitpid(pid, &status, WNOHANG);
-		if (r == pid) {
+		if(r == pid) {
 			break;
 		}
-		if (r < 0) {
+		if(r < 0) {
 			std::perror("waitpid");
 			return Outcome::Fail;
 		}
-		if (std::chrono::steady_clock::now() - start > std::chrono::seconds(timeout_s)) {
+		if(std::chrono::steady_clock::now() - start > std::chrono::seconds(timeout_s)) {
 			kill(pid, SIGKILL);
 			waitpid(pid, &status, 0);
 			return Outcome::Hang;
@@ -186,7 +186,7 @@ static Outcome runForked(const anysoap_test::TestCase& t, int timeout_s, int& si
 		usleep(2000);
 	}
 
-	if (WIFSIGNALED(status)) {
+	if(WIFSIGNALED(status)) {
 		signal = WTERMSIG(status);
 		return Outcome::Crash;
 	}
@@ -206,16 +206,16 @@ int main(int argc, char *argv[])
 	bool fork_tests = true;
 	int timeout_s = 20;
 	std::vector<const char*> patterns;
-	for (int i = 1; i < argc; i++) {
-		if (std::strcmp(argv[i], "-v") == 0 || std::strcmp(argv[i], "--verbose") == 0) {
+	for(int i = 1; i < argc; i++) {
+		if(std::strcmp(argv[i], "-v") == 0 || std::strcmp(argv[i], "--verbose") == 0) {
 			anysoap_test::g_verbose = true;
-		} else if (std::strcmp(argv[i], "--list") == 0) {
+		} else if(std::strcmp(argv[i], "--list") == 0) {
 			list = true;
-		} else if (std::strcmp(argv[i], "--no-fork") == 0) {
+		} else if(std::strcmp(argv[i], "--no-fork") == 0) {
 			fork_tests = false;
-		} else if (std::strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) {
+		} else if(std::strcmp(argv[i], "--timeout") == 0 && i + 1 < argc) {
 			timeout_s = std::atoi(argv[++i]);
-		} else if (std::strcmp(argv[i], "-h") == 0 || std::strcmp(argv[i], "--help") == 0) {
+		} else if(std::strcmp(argv[i], "-h") == 0 || std::strcmp(argv[i], "--help") == 0) {
 			usage(argv[0]);
 			return EXIT_SUCCESS;
 		} else {
@@ -225,20 +225,20 @@ int main(int argc, char *argv[])
 
 	// Patterns are test names or fnmatch patterns such as "Rx_*"
 	auto selected = [&](const anysoap_test::TestCase& t) {
-		if (patterns.empty()) {
+		if(patterns.empty()) {
 			return true;
 		}
-		for (const char* p : patterns) {
-			if (fnmatch(p, t.name, 0) == 0) {
+		for(const char* p : patterns) {
+			if(fnmatch(p, t.name, 0) == 0) {
 				return true;
 			}
 		}
 		return false;
 	};
 
-	if (list) {
-		for (const auto& t : tests) {
-			if (selected(t)) {
+	if(list) {
+		for(const auto& t : tests) {
+			if(selected(t)) {
 				std::cout << t.name << "\n";
 				printWrapped("units:", t.units);
 				printWrapped("tests:", t.what);
@@ -249,8 +249,8 @@ int main(int argc, char *argv[])
 
 	size_t ran = 0;
 	size_t failed = 0;
-	for (const auto& t : tests) {
-		if (!selected(t)) {
+	for(const auto& t : tests) {
+		if(!selected(t)) {
 			continue;
 		}
 
@@ -261,13 +261,13 @@ int main(int argc, char *argv[])
 
 		Outcome outcome;
 		int sig = 0;
-		if (fork_tests) {
+		if(fork_tests) {
 			outcome = runForked(t, timeout_s, sig);
 		} else {
 			outcome = runBody(t) == 0 ? Outcome::Ok : Outcome::Fail;
 		}
 
-		switch (outcome) {
+		switch(outcome) {
 		case Outcome::Ok:
 			std::cout << "[  OK  ] " << t.name << std::endl;
 			break;
@@ -286,7 +286,7 @@ int main(int argc, char *argv[])
 		}
 	}
 
-	if (ran == 0) {
+	if(ran == 0) {
 		std::cerr << "No tests matched" << std::endl;
 		return EXIT_FAILURE;
 	}

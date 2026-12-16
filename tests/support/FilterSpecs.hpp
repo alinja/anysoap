@@ -32,7 +32,7 @@ constexpr double kAliasAllowanceDb = 1.0;
 // N of UsableBw::InFsDivN
 inline int usableBwDivisor(anysoap::UsableBw bw)
 {
-	switch (bw) {
+	switch(bw) {
 	case anysoap::UsableBw::InFsDiv4: return 4;
 	case anysoap::UsableBw::InFsDiv8: return 8;
 	case anysoap::UsableBw::InFsDiv16: return 16;
@@ -45,7 +45,7 @@ inline int usableBwDivisor(anysoap::UsableBw bw)
 // Halfband stage that is "input bandwidth fs/N" (HB_INPUT_BW_DIV_N_ATTNxx): alias attenuation in dB
 inline double halfbandStageAliasDb(int divisor)
 {
-	switch (divisor) {
+	switch(divisor) {
 	case 4: return 70.0;
 	case 8: return 65.0;
 	case 16: return 85.0;
@@ -67,7 +67,7 @@ inline double halfbandChainAliasDb(int hb_ratio, anysoap::UsableBw bw)
 {
 	double worst = 1e9;
 	int divisor = usableBwDivisor(bw);
-	for (int r = hb_ratio; r > 1; r /= 2) {
+	for(int r = hb_ratio; r > 1; r /= 2) {
 		worst = std::min(worst, halfbandStageAliasDb(divisor));
 		divisor /= 2;
 	}

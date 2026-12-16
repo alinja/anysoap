@@ -35,8 +35,8 @@ TEST(Tx_PassThroughBitExact,
 	CHECK_EQ(firstMismatch(out.capture, source.data()), source.data().size());
 
 	size_t bad_requests = 0;
-	for (size_t r : source.requests()) {
-		if (r != kBlock) {
+	for(size_t r : source.requests()) {
+		if(r != kBlock) {
 			bad_requests++;
 		}
 	}
@@ -52,7 +52,7 @@ TEST(Tx_InterpolationCounts,
 {
 	const double ratios[] = {1.5, 2.0, 2.5, 4.0, 6.94};
 
-	for (double ratio : ratios) {
+	for(double ratio : ratios) {
 		setContext(cat("interpolate by ", ratio, ", blocks of ", kBlock, " -> expect ~", kBlock / ratio,
 			" samples requested per call, ~", kBlock, " written"));
 
@@ -63,8 +63,8 @@ TEST(Tx_InterpolationCounts,
 		const size_t expected_request = static_cast<size_t>(
 			static_cast<uint64_t>(kBlock) * (q28 >> 16) / 0x1000);
 		size_t bad_requests = 0;
-		for (size_t r : source.requests()) {
-			if (r != expected_request) {
+		for(size_t r : source.requests()) {
+			if(r != expected_request) {
 				bad_requests++;
 			}
 		}
@@ -89,8 +89,8 @@ TEST(Tx_InterpolationScalesToneFrequency,
 	const double f_us[] = {+0.2, -0.2};
 	const double amp = 10000.0;
 
-	for (double ratio : ratios) {
-		for (double f_u : f_us) {
+	for(double ratio : ratios) {
+		for(double f_u : f_us) {
 			setContext(cat("interpolate by ", ratio, ", user tone ", f_u, " -> expect output tone ", f_u / ratio));
 
 			TxSource source = TxSource::tone(f_u, amp);
@@ -117,7 +117,7 @@ TEST(Tx_FrequencyShift,
 	};
 	const double amp = 10000.0;
 
-	for (const Case& c : cases) {
+	for(const Case& c : cases) {
 		setContext(cat("tone ", c.f_u, ", shift ", c.shift, " -> expect tone at ", c.expected,
 			c.f_u + c.shift > 0.5 ? " (wrapped)" : ""));
 

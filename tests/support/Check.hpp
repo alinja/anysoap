@@ -68,8 +68,8 @@ struct Registrar {
 template <typename A, typename B>
 bool checkEq(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
 {
-	if (a == b) {
-		if (verbose()) {
+	if(a == b) {
+		if(verbose()) {
 			std::ostringstream os;
 			os << ea << " == " << eb << " (" << a << ")";
 			pass(os.str());
@@ -84,8 +84,8 @@ bool checkEq(const char* file, int line, const char* ea, const char* eb, const A
 
 inline bool checkNear(const char* file, int line, const char* ea, const char* eb, double a, double b, double tol)
 {
-	if (std::fabs(a - b) <= tol) {
-		if (verbose()) {
+	if(std::fabs(a - b) <= tol) {
+		if(verbose()) {
 			std::ostringstream os;
 			os << ea << " ~= " << eb << " (" << a << " vs " << b << ", tol " << tol << ")";
 			pass(os.str());
@@ -101,8 +101,8 @@ inline bool checkNear(const char* file, int line, const char* ea, const char* eb
 template <typename A, typename B>
 bool checkGe(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
 {
-	if (a >= b) {
-		if (verbose()) {
+	if(a >= b) {
+		if(verbose()) {
 			std::ostringstream os;
 			os << ea << " >= " << eb << " (" << a << " vs " << b << ")";
 			pass(os.str());
@@ -118,8 +118,8 @@ bool checkGe(const char* file, int line, const char* ea, const char* eb, const A
 template <typename A, typename B>
 bool checkLe(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
 {
-	if (a <= b) {
-		if (verbose()) {
+	if(a <= b) {
+		if(verbose()) {
 			std::ostringstream os;
 			os << ea << " <= " << eb << " (" << a << " vs " << b << ")";
 			pass(os.str());
@@ -140,8 +140,8 @@ bool checkLe(const char* file, int line, const char* ea, const char* eb, const A
 	static void name()
 
 #define CHECK(cond) do { \
-	if (!(cond)) ::anysoap_test::fail(__FILE__, __LINE__, "CHECK failed: " #cond); \
-} while (0)
+	if(!(cond)) ::anysoap_test::fail(__FILE__, __LINE__, "CHECK failed: " #cond); \
+} while(0)
 
 #define CHECK_EQ(a, b) \
 	::anysoap_test::checkEq(__FILE__, __LINE__, #a, #b, (a), (b))
@@ -158,9 +158,9 @@ bool checkLe(const char* file, int line, const char* ea, const char* eb, const A
 #define CHECK_THROWS(expr) do { \
 	bool threw_ = false; \
 	try { (void)(expr); } catch (const std::exception&) { threw_ = true; } \
-	if (!threw_) ::anysoap_test::fail(__FILE__, __LINE__, "CHECK_THROWS failed: no exception from " #expr); \
-	else if (::anysoap_test::verbose()) ::anysoap_test::pass("throws: " #expr); \
-} while (0)
+	if(!threw_) ::anysoap_test::fail(__FILE__, __LINE__, "CHECK_THROWS failed: no exception from " #expr); \
+	else if(::anysoap_test::verbose()) ::anysoap_test::pass("throws: " #expr); \
+} while(0)
 
 #define CHECK_THROWS_AS(expr, Type) do { \
 	int outcome_ = 0; /* 0 = no exception, 1 = expected type, 2 = other exception */ \
@@ -170,27 +170,27 @@ bool checkLe(const char* file, int line, const char* ea, const char* eb, const A
 		outcome_ = 2; \
 		::anysoap_test::fail(__FILE__, __LINE__, std::string("CHECK_THROWS_AS failed: " #expr " threw a different type: ") + ex_.what()); \
 	} \
-	if (outcome_ == 0) ::anysoap_test::fail(__FILE__, __LINE__, "CHECK_THROWS_AS failed: no exception from " #expr); \
-	else if (outcome_ == 1 && ::anysoap_test::verbose()) ::anysoap_test::pass("throws " #Type ": " #expr); \
-} while (0)
+	if(outcome_ == 0) ::anysoap_test::fail(__FILE__, __LINE__, "CHECK_THROWS_AS failed: no exception from " #expr); \
+	else if(outcome_ == 1 && ::anysoap_test::verbose()) ::anysoap_test::pass("throws " #Type ": " #expr); \
+} while(0)
 
 #define CHECK_NO_THROW(expr) do { \
 	try { expr; } \
 	catch (const std::exception& ex_) { \
 		::anysoap_test::fail(__FILE__, __LINE__, std::string("CHECK_NO_THROW failed: " #expr " threw: ") + ex_.what()); \
 	} \
-} while (0)
+} while(0)
 
 #define REQUIRE(cond) do { \
-	if (!(cond)) { \
+	if(!(cond)) { \
 		::anysoap_test::fail(__FILE__, __LINE__, "REQUIRE failed: " #cond); \
 		throw ::anysoap_test::RequireFailure(); \
 	} \
-} while (0)
+} while(0)
 
 #define REQUIRE_EQ(a, b) do { \
-	if (!::anysoap_test::checkEq(__FILE__, __LINE__, #a, #b, (a), (b))) \
+	if(!::anysoap_test::checkEq(__FILE__, __LINE__, #a, #b, (a), (b))) \
 		throw ::anysoap_test::RequireFailure(); \
-} while (0)
+} while(0)
 
 #endif // ANYSOAP_TEST_CHECK_HPP

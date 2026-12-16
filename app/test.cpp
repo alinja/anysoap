@@ -21,29 +21,29 @@ static void handle_sigint(int) { g_stop = 1; }
 bool save_iq_int16_to_octave(const std::string& filename, const int16_t* raw_data, size_t n, size_t columns = 1) {
 
     std::ofstream out(filename);
-    if (!out.is_open()) {
+    if(!out.is_open()) {
         return false;
     }
 
     size_t num_complex_samples = n;
 
-    for (size_t i = 0; i < num_complex_samples; ++i) {
+    for(size_t i = 0; i < num_complex_samples; ++i) {
         int16_t i_part = raw_data[2 * i];
         int16_t q_part = raw_data[2 * i + 1];
         out << i_part;
-        if (q_part >= 0) {
+        if(q_part >= 0) {
             out << "+";
         }
         out << q_part << "i";
 
-        if (columns > 1 && (i + 1) % columns == 0) {
+        if(columns > 1 && (i + 1) % columns == 0) {
             out << "\n";
-        } else if (i + 1 < num_complex_samples) {
+        } else if(i + 1 < num_complex_samples) {
             out << " ";
         }
     }
 
-    if (columns == 1 || num_complex_samples % columns != 0) {
+    if(columns == 1 || num_complex_samples % columns != 0) {
         out << "\n";
     }
 
@@ -56,7 +56,7 @@ static void fft_print(int16_t* d, int n)
 	fftw_complex* in  = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
 	fftw_complex* out = (fftw_complex*) fftw_malloc(sizeof(fftw_complex) * n);
 
-	for (int i = 0; i < n; ++i) {
+	for(int i = 0; i < n; ++i) {
 		in[i][0] = d[i*2];
 		in[i][1] = d[i*2+1];
 	}
@@ -65,7 +65,7 @@ static void fft_print(int16_t* d, int n)
 	fftw_execute(p_forward);
 
 	int binsize = 16;
-	for (int i = 0; i < n; i+=binsize) {
+	for(int i = 0; i < n; i+=binsize) {
 		float ampl2 = 0;
 		for(int j=0; j<binsize; j++) {
 			int k = (i+n/2)%n + j;
@@ -80,7 +80,7 @@ static void fft_print(int16_t* d, int n)
 		//std::cout << i << ": " << dbfsb << "\n";
 		std::cout << i << ": " ;
 		for(int j=0; j<bar; j++) {
-			if (j%10==9)
+			if(j%10==9)
 				std::cout << "|";
 			else
 				std::cout << "*";
@@ -187,7 +187,7 @@ int main(int argc, char *argv[])
 		rx.Start(&sdr, &rxCallBack);
 
 		// Wait for Ctrl-C and stop data flow
-		while (!g_stop) {
+		while(!g_stop) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		}
 	

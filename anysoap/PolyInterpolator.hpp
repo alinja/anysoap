@@ -6,13 +6,14 @@
 #include <cstddef>
 
 //
-// Polyphase filter -based arbitrary rate decmator.
+// Polyphase filter-based arbitrary rate interpolator.
 //
-// Polyphase filter can be thought of as first interpolating by big number of phases, then decimating
-// output samples by finding nearest interpolated sample - but only needed samples are calculated.
+// Polyphase filtering can be thought of as first interpolating by a large number of phases, then
+// picking the needed samples - but only the needed output samples are calculated.
 //
-// Filter is automatically calculated for 85% destination rate bandwidth with
-// about 80 dB alias attenuation. Decimation rate is set as q28 number (i.e. 2.5 is set as 0x28000000)
+// The rate is given as a q28 output/input ratio, i.e. 0.5 is set as 0x08000000 and doubles the
+// sample rate. The filter is calculated automatically for 85% of the output bandwidth with about
+// 80 dB image attenuation.
 //
 
 namespace anysoap {

@@ -12,24 +12,24 @@ namespace anysoap {
 /*static bool save_int16_to_octave(const std::string& filename, const int16_t* raw_data, size_t n, size_t columns = 1) {
 
     std::ofstream out(filename);
-    if (!out.is_open()) {
+    if(!out.is_open()) {
         return false;
     }
 
     size_t num_complex_samples = n;
 
-    for (size_t i = 0; i < num_complex_samples; ++i) {
+    for(size_t i = 0; i < num_complex_samples; ++i) {
         int16_t i_part = raw_data[i];
         out << i_part;
 
-        if (columns > 1 && (i + 1) % columns == 0) {
+        if(columns > 1 && (i + 1) % columns == 0) {
             out << "\n";
-        } else if (i + 1 < num_complex_samples) {
+        } else if(i + 1 < num_complex_samples) {
             out << " ";
         }
     }
 
-    if (columns == 1 || num_complex_samples % columns != 0) {
+    if(columns == 1 || num_complex_samples % columns != 0) {
         out << "\n";
     }
 
@@ -39,7 +39,7 @@ namespace anysoap {
 static int ceil_log2(int val) {
 	int shifts = 0;
 	int p = 1;
-	while (p < val) {
+	while(p < val) {
 		p <<= 1;
 		shifts++;
 	}
@@ -48,15 +48,15 @@ static int ceil_log2(int val) {
 
 static size_t ceil_exp2(size_t val) {
 	size_t p = 1;
-	while (p < val) {
+	while(p < val) {
 		p <<= 1;
 	}
 	return p;
 }
 
 static int16_t saturate_to_int16(int64_t value) {
-	if (value > 32767) return 32767;
-	if (value < -32768) return -32768;
+	if(value > 32767) return 32767;
+	if(value < -32768) return -32768;
 	return static_cast<int16_t>(value);
 }*/
 
@@ -69,8 +69,8 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 {
 	m_phase_mask = m_num_phases - 1;
 
-	if (decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
-		throw std::invalid_argument("PolyDecimator::PolyDecimator decimationRatio_q28 invalid");
+	if(decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
+		throw std::invalid_argument("PolyDecimator::PolyDecimator: decimationRatio_q28 invalid");
 	}
 
 	std::vector<int16_t> linearCoeffs;
@@ -78,7 +78,7 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	int mode = 1;
 	if(mode) {
 		double cutoff = 0.962/decimRatio;
-		size_t tapsPerPhase = 32*decimRatio;  // 85% oupt BW, ~80dB stopband attn
+		size_t tapsPerPhase = 32*decimRatio;  // 85% output BW, ~80dB stopband attn
 		linearCoeffs = generatePolyphaseCoeffs(m_num_phases, tapsPerPhase, cutoff/2);
 		m_output_bit_shift = 15;
 	} else {
@@ -89,8 +89,8 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	}
 	m_rounding_compensation = (1 << (m_output_bit_shift - 1));
 
-	if (linearCoeffs.size() % m_num_phases != 0) {
-		throw std::invalid_argument("linearCoeffs.size()");
+	if(linearCoeffs.size() % m_num_phases != 0) {
+		throw std::invalid_argument("PolyDecimator: generated coefficients are not a multiple of the phase count");
 	}
 
 	m_taps_per_phase = linearCoeffs.size() / m_num_phases;
@@ -98,7 +98,7 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	//Organize phases to vector of vector
 	std::vector<std::vector<int16_t>> sub_filters;
 	sub_filters.resize(m_num_phases, std::vector<int16_t>(m_taps_per_phase));
-	for (size_t i = 0; i < linearCoeffs.size(); ++i) {
+	for(size_t i = 0; i < linearCoeffs.size(); ++i) {
 		size_t phase = ~i & m_phase_mask;
 		//size_t phase =i & m_phase_mask;
 		size_t tap = i >> m_phase_bits;
@@ -109,15 +109,15 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	m_phase_slot_addr_shift = ceil_log2(m_taps_per_phase);
 	int tapsPerPhaseP2 = 1 << m_phase_slot_addr_shift;
 	m_filter.resize(m_num_phases*tapsPerPhaseP2);
-	for (size_t i = 0; i < m_num_phases; ++i) {
-		for (size_t j = 0; j < m_taps_per_phase; ++j) {
+	for(size_t i = 0; i < m_num_phases; ++i) {
+		for(size_t j = 0; j < m_taps_per_phase; ++j) {
 			m_filter[(i<<m_phase_slot_addr_shift)+j] = sub_filters[i][j];
 		}
 	}
 	//std::cout << "m_filter=" << m_filter.size() << std::endl;
 
 	
-	//TODO: some strange stopband peaks..?
+	// TODO(dsp): some strange stopband peaks?
 	//f=dlmread('coeff.txt'); freqz(f/2^15); stem(f)
 	//f=dlmread('coeff.txt'); f=f(1:256:end);freqz(f/2^15); stem(f)
 	save_int16_to_octave("coeff.txt", linearCoeffs.data(), linearCoeffs.size());
@@ -132,8 +132,8 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 // For fast fine-tuning without filter update
 void PolyDecimator::TuneDecimationRatio(uint32_t decimationRatio_q28)
 {
-	if (decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
-		throw std::invalid_argument("PolyDecimator::TuneDecimationRatio decimationRatio_q28 invalid");
+	if(decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
+		throw std::invalid_argument("PolyDecimator::TuneDecimationRatio: decimationRatio_q28 invalid");
 	}
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
@@ -146,11 +146,11 @@ std::vector<int16_t> PolyDecimator::generatePolyphaseCoeffs(size_t numPhases, si
 	double m = static_cast<double>(numTaps - 1);
 	double sum = 0.0;
 
-	for (size_t i = 0; i < numTaps; ++i) {
+	for(size_t i = 0; i < numTaps; ++i) {
 		double n = static_cast<double>(i) - m / 2.0;
 		double sincVal = 0.0;
 		
-		if (std::abs(n) < 1e-12) {
+		if(std::abs(n) < 1e-12) {
 			sincVal = 2.0 * fc;
 		} else {
 			sincVal = std::sin(2.0 * M_PI * fc * n) / (M_PI * n);
@@ -169,10 +169,10 @@ std::vector<int16_t> PolyDecimator::generatePolyphaseCoeffs(size_t numPhases, si
 	double normFactor = static_cast<double>(numPhases) / sum * 16384.0*2;
 	//double maxVal = 0.0;
 	std::vector<int16_t> linearCoeffs(numTaps, 0);
-	for (size_t i = 0; i < numTaps; ++i) {
+	for(size_t i = 0; i < numTaps; ++i) {
 		linearCoeffs[i] = protoCoeffs[i] * normFactor;
 		//protoCoeffs[i] *= normFactor;
-		//if (std::abs(protoCoeffs[i]) > maxVal) {
+		//if(std::abs(protoCoeffs[i]) > maxVal) {
 		//	maxVal = std::abs(protoCoeffs[i]);
 		//}
 	}
@@ -190,7 +190,7 @@ size_t PolyDecimator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 	const size_t output_bit_shift = m_output_bit_shift;
 	const int16_t rounding_compensation = m_rounding_compensation;
 
-	for (size_t i = 0; i < n; ++i) {
+	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sample_i = d_in[i << 1];
 		int16_t sample_q = d_in[(i << 1) + 1];
@@ -202,7 +202,7 @@ size_t PolyDecimator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 
 		m_inputphase_acc_q28 += 0x10000000; //Add 1 sample to phase
 
-		if (m_inputphase_acc_q28 >= m_decim_ratio_q28) {
+		if(m_inputphase_acc_q28 >= m_decim_ratio_q28) {
 			m_inputphase_acc_q28 -= m_decim_ratio_q28;
 
 			size_t phase_select = static_cast<size_t>(m_inputphase_acc_q28 >> (28 - phase_bits)) & phase_mask;
@@ -210,7 +210,7 @@ size_t PolyDecimator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
-			for (size_t t = 0; t < m_taps_per_phase; ++t) {
+			for(size_t t = 0; t < m_taps_per_phase; ++t) {
 				int16_t coeff = filter_taps[t];
 				size_t idx = (m_ring_wridx + t);
 				acc_i += static_cast<int32_t>(m_ring_buffer_i[idx]) * coeff;

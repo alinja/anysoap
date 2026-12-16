@@ -210,7 +210,7 @@ TEST(Lifecycle_Soapy_PartialWriteLoop,
 	CHECK(fake.tx_capture == input);
 	REQUIRE_EQ(fake.tx_write_flags_calls.size(), size_t(5));
 	REQUIRE_EQ(fake.tx_write_timeNs_calls.size(), size_t(5));
-	for (size_t i = 0; i < fake.tx_write_flags_calls.size(); i++) {
+	for(size_t i = 0; i < fake.tx_write_flags_calls.size(); i++) {
 		CHECK_EQ(fake.tx_write_flags_calls[i], 0);
 		CHECK_EQ(fake.tx_write_timeNs_calls[i], 0LL);
 	}
@@ -237,7 +237,7 @@ TEST(Lifecycle_Soapy_PartialTimedWrite,
 	REQUIRE_EQ(fake.tx_write_flags_calls.size(), size_t(4));
 	CHECK_EQ(fake.tx_write_flags_calls[0], SOAPY_SDR_HAS_TIME);
 	CHECK_EQ(fake.tx_write_timeNs_calls[0], 1000LL);
-	for (size_t i = 1; i < fake.tx_write_flags_calls.size(); i++) {
+	for(size_t i = 1; i < fake.tx_write_flags_calls.size(); i++) {
 		CHECK_EQ(fake.tx_write_flags_calls[i] & SOAPY_SDR_HAS_TIME, 0);
 		CHECK_EQ(fake.tx_write_timeNs_calls[i], 0LL);
 	}

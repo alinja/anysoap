@@ -36,7 +36,7 @@ TEST(Usage_Rx_FailedSetterKeepsStreaming,
 	anysoap::Soapy sdr("driver=fake");
 	sdr.SetupRx();
 
-	for (const Case& c : cases) {
+	for(const Case& c : cases) {
 		setContext(c.what);
 
 		RxProbe probe;

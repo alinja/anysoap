@@ -38,7 +38,7 @@ TEST(Rx_PassThroughBitExact,
 	REQUIRE_EQ(out.data.size(), input.size());
 	CHECK_EQ(firstMismatch(out.data, input), input.size()); // equals size when no mismatch
 	size_t max_len = 0;
-	for (size_t len : out.callback_lens) {
+	for(size_t len : out.callback_lens) {
 		max_len = std::max(max_len, len);
 	}
 	CHECK_EQ(max_len, kBlock);
@@ -55,7 +55,7 @@ TEST(Rx_FrequencyShift,
 	const std::vector<int16_t> input = toneVector(n, f0, amp);
 
 	const double shifts[] = {+0.10, -0.10, 0.0};
-	for (double shift : shifts) {
+	for(double shift : shifts) {
 		setContext(cat("tone ", f0, ", shift ", shift, " -> expect tone at ", wrapFreq(f0 + shift)));
 		RxResult out = runRx(input, kBlock, [&](anysoap::RxThread& rx) { rx.SetFrequencyShift(shift); });
 
@@ -114,8 +114,8 @@ TEST(Rx_DecimationCounts,
 	const size_t n = 64000;
 	const std::vector<int16_t> input = toneVector(n, 0.01, 8000.0);
 
-	for (size_t block : blocks) {
-		for (double ratio : ratios) {
+	for(size_t block : blocks) {
+		for(double ratio : ratios) {
 			setContext(cat("decimate by ", ratio, " (", ratio <= 8.0 ? "polyphase only" : "halfband + polyphase",
 				"), blocks of ", block, " -> expect ~", n / ratio, " samples"));
 
@@ -123,7 +123,7 @@ TEST(Rx_DecimationCounts,
 			RxResult out = runRx(input, block, [&](anysoap::RxThread& rx) { q28 = rx.SetDecimation(ratio); });
 			const size_t out_n = out.data.size() / 2;
 
-			if (ratio <= 8.0) {
+			if(ratio <= 8.0) {
 				// Polyphase decimator only: output count is exactly floor(K / ratio) at Q28 precision
 				const size_t expected = static_cast<size_t>((static_cast<uint64_t>(n) << 28) / q28);
 				CHECK_EQ(out_n, expected);
@@ -133,8 +133,8 @@ TEST(Rx_DecimationCounts,
 			}
 
 			const size_t max_expected = static_cast<size_t>(std::ceil(block / ratio)) + 1;
-			for (size_t len : out.callback_lens) {
-				if (len > max_expected) {
+			for(size_t len : out.callback_lens) {
+				if(len > max_expected) {
 					CHECK_EQ(len, max_expected); // reports the offending length
 					break;
 				}
@@ -154,8 +154,8 @@ TEST(Rx_DecimationScalesToneFrequency,
 	const double amp = 10000.0;
 	const size_t n = 40960;
 
-	for (double ratio : ratios) {
-		for (double f_out : f_outs) {
+	for(double ratio : ratios) {
+		for(double f_out : f_outs) {
 			setContext(cat("decimate by ", ratio, ", input tone ", f_out / ratio, " -> expect output tone ", f_out));
 
 			const std::vector<int16_t> input = toneVector(n, f_out / ratio, amp);

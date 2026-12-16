@@ -39,7 +39,7 @@ public:
 	// Fills the block and sets flags/timeNs for the following writeStream() call. Set
 	// SOAPY_SDR_HAS_TIME in flags if timeNs carries a valid timestamp.
 	virtual size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs) = 0;
-	//TODO return value callback?
+	// TODO(tx): return value from callback?
 };
 
 class TxThread {
@@ -67,21 +67,21 @@ private:
 	std::thread m_worker;
 	std::atomic<bool> m_stop_flag;
 	Soapy* m_soapy;
-	uint32_t m_decimationRatio_q28;
-	int m_hbDecimateStages;
-	size_t m_blockSize;
-	size_t m_CallbackSize;
-	int m_readTimeOut;
+	uint32_t m_decimation_ratio_q28;
+	int m_hb_decimate_stages;
+	size_t m_block_size;
+	size_t m_callback_size;
+	int m_read_time_out;
 	
 	int16_t* m_dec_buffer1;
 	int16_t* m_dec_buffer0;
 
 	IqModulator* m_iq_mod;
 	IqCompensator* m_comp;
-	HalfbandDecimator* m_decH3;
-	HalfbandDecimator* m_decH2;
-	HalfbandDecimator* m_decH1;
-	HalfbandDecimator* m_decH0;
+	HalfbandDecimator* m_dec_h3;
+	HalfbandDecimator* m_dec_h2;
+	HalfbandDecimator* m_dec_h1;
+	HalfbandDecimator* m_dec_h0;
 	PolyDecimator* m_dec_poly1;
 	PolyDecimator* m_dec_poly0;
 	PolyInterpolator* m_int_poly0;

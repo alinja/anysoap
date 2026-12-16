@@ -25,7 +25,7 @@ public:
 	{
 		(void)flags;
 		(void)timeNs;
-		if (m_mode == Mode::Pattern) {
+		if(m_mode == Mode::Pattern) {
 			fillPattern(d, n, m_total);
 		} else {
 			makeTone(d, n, m_f, m_amp, m_phase);

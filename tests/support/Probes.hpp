@@ -27,7 +27,7 @@ public:
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
 			const size_t have = m_head.size() / 2;
-			if (have < m_capture_limit) {
+			if(have < m_capture_limit) {
 				const size_t take = std::min(n, m_capture_limit - have);
 				m_head.insert(m_head.end(), d, d + take * 2);
 			}

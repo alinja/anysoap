@@ -149,7 +149,7 @@ TEST(Lifecycle_Rx_Restart,
 	RxProbe probe;
 	anysoap::RxThread rx(kBlock);
 
-	for (int run = 1; run <= 3; run++) {
+	for(int run = 1; run <= 3; run++) {
 		setContext(cat("run ", run, " of 3: Start, stream, Stop"));
 		probe.beginRun();
 		rx.Start(&sdr, &probe);
@@ -186,9 +186,9 @@ TEST(Lifecycle_Rx_RestartConfiguration,
 		{"shift -0.1 configured", true, -0.10, kTone - 0.10},
 	};
 
-	for (const Run& r : runs) {
+	for(const Run& r : runs) {
 		setContext(cat(r.what, " -> expect tone at ", r.expected));
-		if (r.configure) {
+		if(r.configure) {
 			rx.SetFrequencyShift(r.shift);
 		}
 		probe.beginRun(kCapture);

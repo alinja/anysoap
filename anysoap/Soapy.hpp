@@ -96,8 +96,8 @@ private:
 	void requireTxStream() const;
 
 	std::mutex m_mtx;
-	std::mutex m_mtxRx;
-	std::mutex m_mtxTx;
+	std::mutex m_mtx_rx;
+	std::mutex m_mtx_tx;
 	
 	SoapySDR::Device *m_sdr;
 	SoapySDR::Stream *m_rxStream;

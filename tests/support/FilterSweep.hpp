@@ -47,7 +47,7 @@ inline std::string fixed(double v, int prec, bool sign = false)
 {
 	std::ostringstream os;
 	os << std::fixed << std::setprecision(prec);
-	if (sign) {
+	if(sign) {
 		os << std::showpos;
 	}
 	os << v;
@@ -96,7 +96,7 @@ struct RxPlan {
 
 inline uint32_t configureRx(const RxCase& c, anysoap::RxThread& rx)
 {
-	switch (c.kind) {
+	switch(c.kind) {
 	case RxKind::Halfband:
 		rx.SetDecimationHb(c.hb, c.bw);
 		return 0;
@@ -121,11 +121,11 @@ inline RxPlan makeRxPlan(const RxCase& c, uint32_t q28)
 	p.ratio = p.hb * p.poly;
 
 	p.alias_db = 1e9;
-	if (p.hb > 1) {
+	if(p.hb > 1) {
 		p.edge = std::min(p.edge, p.ratio * halfbandEdgeOfInputRate(c.bw));
 		p.alias_db = std::min(p.alias_db, halfbandChainAliasDb(p.hb, c.bw));
 	}
-	if (p.has_poly) {
+	if(p.has_poly) {
 		p.edge = std::min(p.edge, kPolyUsableEdge);
 		p.alias_db = std::min(p.alias_db, kPolyAliasDb);
 	}
@@ -138,7 +138,7 @@ inline RxPlan planFor(const RxCase& c)
 	anysoap::RxThread rx(kFilterBlock);
 	const uint32_t q28 = configureRx(c, rx);
 	const RxPlan p = makeRxPlan(c, q28);
-	if (c.kind == RxKind::Auto) {
+	if(c.kind == RxKind::Auto) {
 		// Both the halfband ratio and the polyphase ratio matter for the specs, so the case must match the library
 		REQUIRE(std::fabs(p.ratio - c.ratio) <= 1e-6 * c.ratio);
 	}
@@ -169,7 +169,7 @@ inline ToneRun runRxTone(const RxCase& c, const RxPlan& plan, double f_in, doubl
 	ToneRun r;
 	r.amp = measureTone(d, n_out, g).amp;
 	const double probes[] = {0.10, -0.13, 0.31};
-	for (double off : probes) {
+	for(double off : probes) {
 		r.floor = std::max(r.floor, measureTone(d, n_out, wrapFreq(g + off)).amp);
 	}
 	return r;
@@ -184,14 +184,14 @@ inline void rxPassband(const RxCase& c)
 	const double fractions[] = {-1.0, -0.8, -0.6, -0.4, -0.2, 0.2, 0.4, 0.6, 0.8, 1.0};
 	double lo = 1e9;
 	double hi = -1e9;
-	for (double fr : fractions) {
+	for(double fr : fractions) {
 		const double g = fr * plan.edge;
 		const double f_in = g / plan.ratio;
 		const ToneRun r = runRxTone(c, plan, f_in, g, kPassbandOut);
 		const double gain_db = toDb(r.amp / kToneAmp);
 		lo = std::min(lo, gain_db);
 		hi = std::max(hi, gain_db);
-		if (verbose()) {
+		if(verbose()) {
 			pass(cat("out ", fixed(g, 4, true), " (in ", fixed(f_in, 5, true), "): gain ", fixed(gain_db, 4, true), " dB"));
 		}
 	}
@@ -207,8 +207,8 @@ inline std::vector<int> zoneSet(double n)
 {
 	std::set<int> z;
 	const int far = static_cast<int>(std::floor(n / 2));
-	for (int c : {1, 2, 3, far}) {
-		if (c >= 1 && c <= std::ceil(n / 2)) {
+	for(int c : {1, 2, 3, far}) {
+		if(c >= 1 && c <= std::ceil(n / 2)) {
 			z.insert(c);
 			z.insert(-c);
 		}
@@ -229,30 +229,30 @@ inline std::vector<AliasPoint> aliasPoints(const RxPlan& plan)
 	std::vector<std::pair<int, int>> zones;
 	const std::vector<int> kz = plan.has_poly ? zoneSet(plan.poly) : std::vector<int>();
 	const std::vector<int> jz = plan.hb > 1 ? zoneSet(plan.hb) : std::vector<int>();
-	for (int k : kz) {
+	for(int k : kz) {
 		zones.push_back({k, 0});
 	}
-	for (int j : jz) {
+	for(int j : jz) {
 		zones.push_back({0, j});
 	}
-	if (!kz.empty() && !jz.empty()) {
-		for (int k : {-1, 1}) {
-			for (int j : {-1, 1}) {
+	if(!kz.empty() && !jz.empty()) {
+		for(int k : {-1, 1}) {
+			for(int j : {-1, 1}) {
 				zones.push_back({k, j});
 			}
 		}
 	}
 
 	std::vector<AliasPoint> points;
-	for (const auto& z : zones) {
-		for (double fr : {-1.0, -0.5, 0.5, 1.0}) {
+	for(const auto& z : zones) {
+		for(double fr : {-1.0, -0.5, 0.5, 1.0}) {
 			const double g = fr * plan.edge;
 			const double f_mid = plan.has_poly ? (z.first + g) / plan.poly : g;
-			if (std::fabs(f_mid) > 0.499) {
+			if(std::fabs(f_mid) > 0.499) {
 				continue;
 			}
 			const double f_in = (f_mid + z.second) / plan.hb;
-			if (std::fabs(f_in) > 0.499) {
+			if(std::fabs(f_in) > 0.499) {
 				continue;
 			}
 			points.push_back(AliasPoint{z.first, z.second, g, f_in});
@@ -273,15 +273,15 @@ inline void rxAlias(const RxCase& c)
 	double worst = 1e9;
 	AliasPoint where{};
 	bool floor_limited = false;
-	for (const AliasPoint& p : points) {
+	for(const AliasPoint& p : points) {
 		const ToneRun r = runRxTone(c, plan, p.f_in, p.g, kAliasOut);
 		const bool limited = r.amp < 2.0 * r.floor;
 		const double attn = toDb(kToneAmp / std::max(r.amp, r.floor));
-		if (verbose()) {
+		if(verbose()) {
 			pass(cat("k=", p.k, " j=", p.j, " lands at ", fixed(p.g, 4, true), " (in ", fixed(p.f_in, 5, true), "): ",
 				limited ? ">= " : "", fixed(attn, 1), " dB", limited ? " (measurement floor)" : ""));
 		}
-		if (attn < worst) {
+		if(attn < worst) {
 			worst = attn;
 			where = p;
 			floor_limited = limited;
@@ -338,17 +338,17 @@ inline TxMeasure runTxTone(double ratio, double f_in, bool with_images, double& 
 
 	TxMeasure m;
 	m.wanted = measureTone(d, kPassbandOut, f_in / actual_ratio).amp;
-	if (with_images) {
+	if(with_images) {
 		// Images of a tone at f_in are at (k + f_in)/ratio, k != 0, as far as they fit below Nyquist
 		const int kmax = static_cast<int>(std::ceil(actual_ratio / 2)) + 1;
-		for (int k = -kmax; k <= kmax; k++) {
+		for(int k = -kmax; k <= kmax; k++) {
 			const double f = (k + f_in) / actual_ratio;
-			if (k == 0 || std::fabs(f) > 0.499) {
+			if(k == 0 || std::fabs(f) > 0.499) {
 				continue;
 			}
 			const double a = measureTone(d, kPassbandOut, f).amp;
 			m.images++;
-			if (a > m.worst_image) {
+			if(a > m.worst_image) {
 				m.worst_image = a;
 				m.worst_image_f = f;
 			}
@@ -366,13 +366,13 @@ inline void txPassband(double ratio)
 	double lo = 1e9;
 	double hi = -1e9;
 	double actual = 0.0;
-	for (double fr : fractions) {
+	for(double fr : fractions) {
 		const double f_in = fr * kPolyUsableEdge;
 		const TxMeasure m = runTxTone(ratio, f_in, false, actual);
 		const double gain_db = toDb(m.wanted / kToneAmp);
 		lo = std::min(lo, gain_db);
 		hi = std::max(hi, gain_db);
-		if (verbose()) {
+		if(verbose()) {
 			pass(cat("in ", fixed(f_in, 4, true), " (out ", fixed(f_in / actual, 5, true), "): gain ", fixed(gain_db, 4, true), " dB"));
 		}
 	}
@@ -395,17 +395,17 @@ inline void txImages(double ratio)
 	double worst_f = 0.0;
 	size_t images = 0;
 	double actual = 0.0;
-	for (double fr : fractions) {
+	for(double fr : fractions) {
 		const double f_in = fr * kPolyUsableEdge;
 		const TxMeasure m = runTxTone(ratio, f_in, true, actual);
 		REQUIRE(m.images > 0);
 		const double rejection = toDb(m.wanted / std::max(m.worst_image, 1e-6));
 		images = m.images;
-		if (verbose()) {
+		if(verbose()) {
 			pass(cat("in ", fixed(f_in, 4, true), ": worst of ", m.images, " images ", fixed(rejection, 1),
 				" dB at out ", fixed(m.worst_image_f, 5, true)));
 		}
-		if (rejection < worst) {
+		if(rejection < worst) {
 			worst = rejection;
 			worst_in = f_in;
 			worst_f = m.worst_image_f;

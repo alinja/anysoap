@@ -6,7 +6,7 @@
 #include <cstddef>
 
 //
-// Polyphase filter -based arbitrary rate decimator.
+// Polyphase filter-based arbitrary rate decimator.
 //
 // Polyphase filter can be thought of as first interpolating by big number of phases, then decimating
 // output samples by finding nearest interpolated sample - but only needed samples are calculated.

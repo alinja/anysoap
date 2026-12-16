@@ -41,6 +41,7 @@ public:
 };
 
 enum class UsableBw { InFsDiv4, InFsDiv8, InFsDiv16, InFsDiv32, InFsDiv64 };
+enum class BwSpec { Pass02Attn65 };
 
 class RxThread {
 public:
@@ -53,7 +54,7 @@ public:
 	void SetFrequencyShift(double shift_normalized);
 	void SetDecimationHb(int ratio, UsableBw bw);
 	void SetDecimationPoly(uint32_t decimationRatio_q28);
-	uint32_t SetDecimation(double ratio, UsableBw bw=UsableBw::InFsDiv16);
+	uint32_t SetDecimation(double ratio, UsableBw bw=UsableBw::InFsDiv16, BwSpec spec=BwSpec::Pass02Attn65);
 	void TuneDecimation(uint32_t decimationRatio_q28);
 	void Start(Soapy *soapy, RxCallbackIf* cb);
 	void Stop();
@@ -67,20 +68,20 @@ private:
 	std::thread m_worker;
 	std::atomic<bool> m_stop_flag;
 	Soapy* m_soapy;
-	uint32_t m_decimationRatio_q28;
-	int m_hbDecimateStages;
-	size_t m_readBlockSize;
-	int m_readTimeOut;
+	uint32_t m_decimation_ratio_q28;
+	int m_hb_decimate_stages;
+	size_t m_read_block_size;
+	int m_read_time_out;
 	
 	int16_t* m_dec_buffer1;
 	int16_t* m_dec_buffer0;
 
 	IqModulator* m_iq_mod;
 	IqCompensator* m_comp;
-	HalfbandDecimator* m_decH3;
-	HalfbandDecimator* m_decH2;
-	HalfbandDecimator* m_decH1;
-	HalfbandDecimator* m_decH0;
+	HalfbandDecimator* m_dec_h3;
+	HalfbandDecimator* m_dec_h2;
+	HalfbandDecimator* m_dec_h1;
+	HalfbandDecimator* m_dec_h0;
 	PolyDecimator* m_dec_poly1;
 	PolyDecimator* m_dec_poly0;
 	PolyInterpolator* m_test0;

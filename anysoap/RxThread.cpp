@@ -9,23 +9,23 @@ RxThread::RxThread(size_t block_size) :
 {
 	m_soapy = 0;
 	m_cb = 0;
-	m_decH3 = 0;
-	m_decH2 = 0;
-	m_decH1 = 0;
-	m_decH0 = 0;
+	m_dec_h3 = 0;
+	m_dec_h2 = 0;
+	m_dec_h1 = 0;
+	m_dec_h0 = 0;
 	m_dec_poly0 = 0;
 	m_dec_poly1 = 0;
 	m_comp = 0;
 	m_iq_mod = 0;
 	m_test0 = 0;
 
-	m_hbDecimateStages = 0;
-	m_decimationRatio_q28 = 0x10000000;
-	m_readBlockSize = block_size;
-	m_readTimeOut = 100000;
+	m_hb_decimate_stages = 0;
+	m_decimation_ratio_q28 = 0x10000000;
+	m_read_block_size = block_size;
+	m_read_time_out = 100000;
 	
-	m_dec_buffer1 = new int16_t[m_readBlockSize*2];
-	m_dec_buffer0 = new int16_t[m_readBlockSize*2];
+	m_dec_buffer1 = new int16_t[m_read_block_size*2];
+	m_dec_buffer0 = new int16_t[m_read_block_size*2];
 }
 
 RxThread::~RxThread() 
@@ -71,115 +71,115 @@ void RxThread::SetDecimationHb(int ratio, UsableBw bw)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
 
-	if(m_decH3) {
-		delete m_decH3;
-		m_decH3 = 0;
+	if(m_dec_h3) {
+		delete m_dec_h3;
+		m_dec_h3 = 0;
 	}
-	if(m_decH2) {
-		delete m_decH2;
-		m_decH2 = 0;
+	if(m_dec_h2) {
+		delete m_dec_h2;
+		m_dec_h2 = 0;
 	}
-	if(m_decH1) {
-		delete m_decH1;
-		m_decH1 = 0;
+	if(m_dec_h1) {
+		delete m_dec_h1;
+		m_dec_h1 = 0;
 	}
-	if(m_decH0) {
-		delete m_decH0;
-		m_decH0 = 0;
+	if(m_dec_h0) {
+		delete m_dec_h0;
+		m_dec_h0 = 0;
 	}
 	// The stages are gone: if the setup below throws, the worker must not be left using them
-	m_hbDecimateStages = 0;
+	m_hb_decimate_stages = 0;
 	
 	if(ratio == 1) { // none
-		m_hbDecimateStages = 0;
+		m_hb_decimate_stages = 0;
 	} else if(ratio == 2) { // BY2
 		switch(bw) {
 		case UsableBw::InFsDiv4:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv8:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv16:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
 		case UsableBw::InFsDiv32:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
 			break;
 		case UsableBw::InFsDiv64:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
 			break;
 		default:
-			throw std::runtime_error("Todo!");
+			throw std::runtime_error("RxThread::SetDecimationHb: unsupported bandwidth");
 		}
-		m_hbDecimateStages = 1;
+		m_hb_decimate_stages = 1;
 	} else if(ratio == 4) { // BY4
 		switch(bw) {
 		case UsableBw::InFsDiv8:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv16:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv32:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
 		case UsableBw::InFsDiv64:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
 			break;
 		default:
-			throw std::runtime_error("Todo!");
+			throw std::runtime_error("RxThread::SetDecimationHb: unsupported bandwidth");
 		}
-		m_hbDecimateStages = 2;
+		m_hb_decimate_stages = 2;
 	} else if(ratio == 8) { // BY8
 		switch(bw) {
 		case UsableBw::InFsDiv16:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
-			m_decH2 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
+			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv32:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
-			m_decH2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv64:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
-			m_decH2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
 		default:
-			throw std::runtime_error("Todo!");
+			throw std::runtime_error("RxThread::SetDecimationHb: unsupported bandwidth");
 		}
-		m_hbDecimateStages = 3;
+		m_hb_decimate_stages = 3;
 	} else if(ratio == 16) { // BY16
 		switch(bw) {
 		case UsableBw::InFsDiv32:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
-			m_decH2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
-			m_decH3 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
+			m_dec_h3 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv64:
-			m_decH0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
-			m_decH1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
-			m_decH2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
-			m_decH3 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
+			m_dec_h3 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
 		default:
-			throw std::runtime_error("Todo!");
+			throw std::runtime_error("RxThread::SetDecimationHb: unsupported bandwidth");
 		}
-		m_hbDecimateStages = 4;
+		m_hb_decimate_stages = 4;
 	} else {
-		throw std::runtime_error("Only power of 2 ratios supported!");
+		throw std::runtime_error("RxThread::SetDecimationHb: only power-of-2 ratios are supported");
 	}
 }
 
-//TODO set phases
+// TODO(rx): set phases
 // Set ratio or 0 for no polyphase decimator
 void RxThread::SetDecimationPoly(uint32_t decimationRatio_q28)
 {
@@ -193,22 +193,23 @@ void RxThread::SetDecimationPoly(uint32_t decimationRatio_q28)
 		m_dec_poly0 = 0;
 	}
 
-	//TODO: second polyphase for very large ratios?
-	//m_hbDecimateStages = 0;
+	// TODO(rx): second polyphase for very large ratios?
+	//m_hb_decimate_stages = 0;
 	//m_dec_poly1 = new PolyDecimator(0x40000000,1);
 	m_test0=0;
 	if( decimationRatio_q28 != 0) {
 		m_dec_poly0 = new PolyDecimator(decimationRatio_q28, 8); //2^8 = 60dB sin at nyquist
-		//m_test0 = new PolyInterpolator(0x0f000570, 8);//TODO
+		//m_test0 = new PolyInterpolator(0x0f000570, 8); // TODO(rx): second polyphase stage
 	}
-	m_decimationRatio_q28 = decimationRatio_q28;
+	m_decimation_ratio_q28 = decimationRatio_q28;
 }
 
 // Changing filters during streaming is not atomic
-uint32_t RxThread::SetDecimation(double ratio, UsableBw bw )
+uint32_t RxThread::SetDecimation(double ratio, UsableBw bw, BwSpec spec)
 {
+	(void)spec;
 	if(!std::isfinite(ratio) || ratio < 1.0)
-		throw std::runtime_error("RxThread::SetDecimation invalid Polyphase ratio");
+		throw std::runtime_error("RxThread::SetDecimation: invalid polyphase ratio");
 
 	// Using Half-band filters don't help much for cpu usage in practice,
 	// so add them only to support large ratios without excessively long poly filter
@@ -223,7 +224,7 @@ uint32_t RxThread::SetDecimation(double ratio, UsableBw bw )
 	}
 	// Polyphase filter length grows with ratio, so a sanity check here
 	if(ratio_poly > 15.0) {
-		throw std::runtime_error("Polyphase ratio too high!");
+		throw std::runtime_error("RxThread::SetDecimation: polyphase ratio too high");
 	}
 	uint32_t decimationRatio_q28 = 0x10000000 * ratio_poly;
 	
@@ -256,7 +257,7 @@ void RxThread::Start(Soapy *soapy, RxCallbackIf* cb)
 
 	std::lock_guard<std::mutex> lock(m_mtx_thread);
 	if(m_soapy) {
-		throw std::runtime_error("Already started");
+		throw std::runtime_error("RxThread::Start: already started");
 	}
 	m_stop_flag = false; // Stop() leaves it set, so a restart needs it cleared
 	m_soapy = soapy;
@@ -274,7 +275,7 @@ void RxThread::Stop()
 		std::unique_lock<std::mutex> lock(m_mtx_thread);
 		m_stop_flag = true;
 
-		if (m_worker.joinable()) {
+		if(m_worker.joinable()) {
 			//lock.unlock();
 			m_worker.join();
 			m_soapy = 0;
@@ -283,22 +284,22 @@ void RxThread::Stop()
 	}
 
 	std::lock_guard<std::mutex> lock(m_mtx);
-	m_hbDecimateStages = 0;
-	if(m_decH3) {
-		delete m_decH3;
-		m_decH3 = 0;
+	m_hb_decimate_stages = 0;
+	if(m_dec_h3) {
+		delete m_dec_h3;
+		m_dec_h3 = 0;
 	}
-	if(m_decH2) {
-		delete m_decH2;
-		m_decH2 = 0;
+	if(m_dec_h2) {
+		delete m_dec_h2;
+		m_dec_h2 = 0;
 	}
-	if(m_decH1) {
-		delete m_decH1;
-		m_decH1 = 0;
+	if(m_dec_h1) {
+		delete m_dec_h1;
+		m_dec_h1 = 0;
 	}
-	if(m_decH0) {
-		delete m_decH0;
-		m_decH0 = 0;
+	if(m_dec_h0) {
+		delete m_dec_h0;
+		m_dec_h0 = 0;
 	}
 	if(m_dec_poly1) {
 		delete m_dec_poly1;
@@ -339,7 +340,7 @@ void RxThread::workerFunction()
 
 void RxThread::workerLoop()
 {
-	const int blocking = 1; //zero copy helps <10% on harckrf, rtlsdr
+	const int blocking = 1; //zero copy helps <10% on hackrf, rtlsdr
 	size_t handle;
 	int16_t* bufs[2] = {m_dec_buffer0, m_dec_buffer1};
 	int buf_idx_from = 0;
@@ -348,21 +349,21 @@ void RxThread::workerLoop()
 
 	m_soapy->StartRx();
 	
-	while (!m_stop_flag) {
+	while(!m_stop_flag) {
 		int ret;
 		int flags = 0;
 		long long timeNs = 0;
 		if(blocking) {
-			ret = m_soapy->ReadRxBlocking(bufs[buf_idx], m_readBlockSize, m_readTimeOut, flags, timeNs);
+			ret = m_soapy->ReadRxBlocking(bufs[buf_idx], m_read_block_size, m_read_time_out, flags, timeNs);
 		} else {
 			int8_t* buf8;
-			ret = m_soapy->AcqRxBuffer((int16_t**)&buf8, &handle, m_readTimeOut, flags, timeNs);
+			ret = m_soapy->AcqRxBuffer((int16_t**)&buf8, &handle, m_read_time_out, flags, timeNs);
 			for(int i=0; i<ret; i++) {
 				m_dec_buffer1[i*2+0] = (int8_t)(buf8[i*2+0] ^ 0x80) << 8;
 				m_dec_buffer1[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
 			}
 		}
-		if( ret < 0 || (size_t)ret > m_readBlockSize) {
+		if( ret < 0 || (size_t)ret > m_read_block_size) {
 			continue;
 		}
 		buf_len = static_cast<size_t>(ret);
@@ -379,34 +380,34 @@ void RxThread::workerLoop()
 			buf_len = m_iq_mod->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 		}
 
-		switch(m_hbDecimateStages) {
+		switch(m_hb_decimate_stages) {
 		case 4:
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH2->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h2->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH3->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h3->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			break;
 		case 3:
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH2->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h2->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			break;
 		case 2:
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h1->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			break;
 		case 1:
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_decH0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
+			buf_len = m_dec_h0->processBlock(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 			break;
 		default:
 			if(m_dec_poly1) {
