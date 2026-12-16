@@ -27,7 +27,7 @@ IqModulator::~IqModulator()
 		delete[] m_sincos_lut;
 }
 
-size_t IqModulator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
+size_t IqModulator::process_block(int16_t* d_in, size_t n, int16_t* d_out)
 {
 	size_t oidx = 0;
 	const size_t shift = m_sincos_lut_shift;

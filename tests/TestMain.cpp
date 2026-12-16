@@ -34,7 +34,7 @@ static int g_test_failures = 0;
 static std::string g_context;
 static bool g_verbose = false;
 
-void addTest(const char* name, const char* units, const char* what, void (*fn)())
+void add_test(const char* name, const char* units, const char* what, void (*fn)())
 {
 	registry().push_back(TestCase{name, units, what, fn});
 }
@@ -44,7 +44,7 @@ bool verbose()
 	return g_verbose;
 }
 
-void setContext(const std::string& context)
+void set_context(const std::string& context)
 {
 	g_context = context;
 	if(!context.empty()) {
@@ -77,7 +77,7 @@ void fail(const char* file, int line, const std::string& msg)
 }
 
 // Prints "    <label> <text>", wrapping text at word boundaries so continuation lines align under it
-static void printWrapped(const char* label, const char* text)
+static void print_wrapped(const char* label, const char* text)
 {
 	const size_t width = 100;
 	const std::string prefix = std::string("    ") + label + " ";
@@ -122,7 +122,7 @@ static void usage(const char* prog)
 }
 
 // Runs one test body in the current process and returns its number of failed checks
-static int runBody(const anysoap_test::TestCase& t)
+static int run_body(const anysoap_test::TestCase& t)
 {
 	anysoap_test::g_test_failures = 0;
 	anysoap_test::g_context.clear();
@@ -145,7 +145,7 @@ enum class Outcome { Ok, Fail, Crash, Hang };
 
 // Runs a test in a forked child. The parent never runs tests itself, so it stays single-threaded
 // and fork() is safe. Returns the outcome; signal is set for Crash.
-static Outcome runForked(const anysoap_test::TestCase& t, int timeout_s, int& signal)
+static Outcome run_forked(const anysoap_test::TestCase& t, int timeout_s, int& signal)
 {
 	std::cout.flush();
 	std::cerr.flush();
@@ -161,7 +161,7 @@ static Outcome runForked(const anysoap_test::TestCase& t, int timeout_s, int& si
 		struct rlimit no_core = {0, 0};
 		setrlimit(RLIMIT_CORE, &no_core);
 
-		const int failures = runBody(t);
+		const int failures = run_body(t);
 		std::cout.flush();
 		std::cerr.flush();
 		std::exit(failures == 0 ? 0 : 1);
@@ -240,8 +240,8 @@ int main(int argc, char *argv[])
 		for(const auto& t : tests) {
 			if(selected(t)) {
 				std::cout << t.name << "\n";
-				printWrapped("units:", t.units);
-				printWrapped("tests:", t.what);
+				print_wrapped("units:", t.units);
+				print_wrapped("tests:", t.what);
 			}
 		}
 		return EXIT_SUCCESS;
@@ -256,15 +256,15 @@ int main(int argc, char *argv[])
 
 		ran++;
 		std::cout << "[ RUN  ] " << t.name << "\n";
-		printWrapped("units:", t.units);
-		printWrapped("tests:", t.what);
+		print_wrapped("units:", t.units);
+		print_wrapped("tests:", t.what);
 
 		Outcome outcome;
 		int sig = 0;
 		if(fork_tests) {
-			outcome = runForked(t, timeout_s, sig);
+			outcome = run_forked(t, timeout_s, sig);
 		} else {
-			outcome = runBody(t) == 0 ? Outcome::Ok : Outcome::Fail;
+			outcome = run_body(t) == 0 ? Outcome::Ok : Outcome::Fail;
 		}
 
 		switch(outcome) {

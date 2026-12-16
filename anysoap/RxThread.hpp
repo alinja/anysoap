@@ -23,11 +23,11 @@
 // * Polyphase decimation with Halfband pre-filters
 //
 // Lifecycle:
-// * Start() throws std::invalid_argument for a null Soapy or callback, and std::runtime_error if already started.
-// * Stop() joins the worker and releases all configured processing stages, so configure again before restarting.
-//   The thread can be started again after Stop().
+// * start() throws std::invalid_argument for a null Soapy or callback, and std::runtime_error if already started.
+// * stop() joins the worker and releases all configured processing stages, so configure again before restarting.
+//   The thread can be started again after stop().
 // * Errors inside the worker (stream not set up, activation refused, device closed under the running thread)
-//   end the worker and are reported on stderr; Stop() still works. Stop the thread before closing the device.
+//   end the worker and are reported on stderr; stop() still works. stop the thread before closing the device.
 //
 
 namespace anysoap {
@@ -37,7 +37,7 @@ public:
 	virtual ~RxCallbackIf() = default;
 	// Called from the RX thread with the block and the SoapySDR flags/timestamp of its first
 	// input sample. timeNs is only valid when (flags & SOAPY_SDR_HAS_TIME) is set.
-	virtual void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs) = 0;
+	virtual void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs) = 0;
 };
 
 enum class UsableBw { InFsDiv4, InFsDiv8, InFsDiv16, InFsDiv32, InFsDiv64 };
@@ -50,18 +50,18 @@ public:
 	RxThread& operator=(const RxThread&) = delete;
 	~RxThread();
 
-	void SetCompensator(bool dc = true);
-	void SetFrequencyShift(double shift_normalized);
-	void SetDecimationHb(int ratio, UsableBw bw);
-	void SetDecimationPoly(uint32_t decimationRatio_q28);
-	uint32_t SetDecimation(double ratio, UsableBw bw=UsableBw::InFsDiv16, BwSpec spec=BwSpec::Pass02Attn65);
-	void TuneDecimation(uint32_t decimationRatio_q28);
-	void Start(Soapy *soapy, RxCallbackIf* cb);
-	void Stop();
+	void set_compensator(bool dc = true);
+	void set_frequency_shift(double shift_normalized);
+	void set_decimation_hb(int ratio, UsableBw bw);
+	void set_decimation_poly(uint32_t decimationRatio_q28);
+	uint32_t set_decimation(double ratio, UsableBw bw=UsableBw::InFsDiv16, BwSpec spec=BwSpec::Pass02Attn65);
+	void tune_decimation(uint32_t decimationRatio_q28);
+	void start(Soapy *soapy, RxCallbackIf* cb);
+	void stop();
 
 private:
-	void workerFunction();
-	void workerLoop();
+	void worker_function();
+	void worker_loop();
 
 	std::mutex m_mtx;          //protects processing states
 	std::mutex m_mtx_thread;   //protects thread state

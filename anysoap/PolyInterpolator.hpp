@@ -22,11 +22,11 @@ class PolyInterpolator {
 public:
 	PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBits=8);
 
-	void TuneDecimationRatio(uint32_t decimationRatio_q28);
+	void tune_decimation_ratio(uint32_t decimationRatio_q28);
 
-	std::vector<int16_t> generatePolyphaseCoeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio);
+	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio);
 
-	size_t processBlock(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t process_block(int16_t* d_in, size_t n, int16_t* d_out);
 
 	//void reset();
 
@@ -51,8 +51,8 @@ private:
 
 	uint32_t m_inputphase_acc_q28;
 
-	//size_t nextPowerOfTwo(size_t val);
-	//int16_t clampTo16Bit(int64_t value);
+	//size_t next_power_of_two(size_t val);
+	//int16_t clamp_to_16bit(int64_t value);
 };
 
 }

@@ -19,113 +19,113 @@ const double kAmp = 10000.0;
 }
 
 TEST(Lifecycle_Tx_StartNullArguments,
-	"TxThread::Start argument validation",
+	"TxThread::start argument validation",
 	"a null callback or a null Soapy is rejected with std::invalid_argument before anything is "
 	"started, and the thread is still usable afterwards")
 {
-	resetFakeForFreeTx();
+	reset_fake_for_free_tx();
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	setContext("Start(&sdr, nullptr) -> expect std::invalid_argument");
-	CHECK_THROWS_AS(tx.Start(&sdr, nullptr), std::invalid_argument);
+	set_context("start(&sdr, nullptr) -> expect std::invalid_argument");
+	CHECK_THROWS_AS(tx.start(&sdr, nullptr), std::invalid_argument);
 
-	setContext("Start(nullptr, &callback) -> expect std::invalid_argument");
-	CHECK_THROWS_AS(tx.Start(nullptr, &probe), std::invalid_argument);
+	set_context("start(nullptr, &callback) -> expect std::invalid_argument");
+	CHECK_THROWS_AS(tx.start(nullptr, &probe), std::invalid_argument);
 
-	setContext("valid Start after the rejected ones -> streams normally");
-	tx.Start(&sdr, &probe);
-	CHECK(probe.waitForSamples(kBlock * 2, kTimeout));
-	tx.Stop();
+	set_context("valid start after the rejected ones -> streams normally");
+	tx.start(&sdr, &probe);
+	CHECK(probe.wait_for_samples(kBlock * 2, kTimeout));
+	tx.stop();
 }
 
 TEST(Lifecycle_Tx_StartWithoutSetup,
-	"TxThread::Start -> Soapy::StartTx when there is no usable stream",
-	"starting without SetupTx(), or on a closed device, must not terminate the process: Start() may "
-	"throw (accepted), otherwise the worker ends without calling the callback and Stop() still joins")
+	"TxThread::start -> Soapy::start_tx when there is no usable stream",
+	"starting without setup_tx(), or on a closed device, must not terminate the process: start() may "
+	"throw (accepted), otherwise the worker ends without calling the callback and stop() still joins")
 {
-	FakeSdrState& fake = fakeState();
+	FakeSdrState& fake = fake_state();
 
-	setContext("device open, SetupTx() never called");
+	set_context("device open, setup_tx() never called");
 	{
-		resetFakeForFreeTx();
+		reset_fake_for_free_tx();
 		anysoap::Soapy sdr("driver=fake");
 		TxProbe probe(kTone, kAmp);
 		anysoap::TxThread tx(kBlock);
 
-		attempt("Start without SetupTx", [&] { tx.Start(&sdr, &probe); });
+		attempt("start without setup_tx", [&] { tx.start(&sdr, &probe); });
 		settle();
 		CHECK_EQ(probe.calls(), static_cast<size_t>(0));
 		CHECK_EQ(fake.tx_activations.load(), 0);
-		tx.Stop();
+		tx.stop();
 	}
 
-	setContext("stream set up, then device closed with CloseAll()");
+	set_context("stream set up, then device closed with close_all()");
 	{
-		resetFakeForFreeTx();
+		reset_fake_for_free_tx();
 		anysoap::Soapy sdr("driver=fake");
-		sdr.SetupTx();
-		sdr.CloseAll();
+		sdr.setup_tx();
+		sdr.close_all();
 		TxProbe probe(kTone, kAmp);
 		anysoap::TxThread tx(kBlock);
 
-		attempt("Start on a closed device", [&] { tx.Start(&sdr, &probe); });
+		attempt("start on a closed device", [&] { tx.start(&sdr, &probe); });
 		settle();
 		CHECK_EQ(probe.calls(), static_cast<size_t>(0));
 		CHECK_EQ(fake.tx_activations.load(), 0);
-		tx.Stop();
+		tx.stop();
 	}
 }
 
 TEST(Lifecycle_Tx_StartActivateFails,
-	"TxThread::Start -> Soapy::StartTx when the device refuses to activate the stream",
-	"a failing activateStream() must not terminate the process: Start() may throw (accepted), "
-	"otherwise the callback is never called and Stop() joins; once the device recovers a new Start() streams")
+	"TxThread::start -> Soapy::start_tx when the device refuses to activate the stream",
+	"a failing activateStream() must not terminate the process: start() may throw (accepted), "
+	"otherwise the callback is never called and stop() joins; once the device recovers a new start() streams")
 {
-	FakeSdrState& fake = fakeState();
-	resetFakeForFreeTx();
+	FakeSdrState& fake = fake_state();
+	reset_fake_for_free_tx();
 	fake.fail_activate_tx = true;
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	setContext("activateStream() fails");
-	attempt("Start with failing activateStream", [&] { tx.Start(&sdr, &probe); });
+	set_context("activateStream() fails");
+	attempt("start with failing activateStream", [&] { tx.start(&sdr, &probe); });
 	settle();
 	CHECK_EQ(probe.calls(), static_cast<size_t>(0));
-	CHECK(!sdr.isTxActive());
+	CHECK(!sdr.is_tx_active());
 	CHECK_EQ(fake.tx_activations.load(), 0);
-	tx.Stop();
+	tx.stop();
 
-	setContext("device recovers -> Start() again streams");
+	set_context("device recovers -> start() again streams");
 	fake.fail_activate_tx = false;
-	probe.beginRun();
-	tx.Start(&sdr, &probe);
-	CHECK(probe.waitForSamples(kBlock * 2, kTimeout));
-	tx.Stop();
+	probe.begin_run();
+	tx.start(&sdr, &probe);
+	CHECK(probe.wait_for_samples(kBlock * 2, kTimeout));
+	tx.stop();
 	CHECK_EQ(fake.tx_activations.load(), 1);
 	CHECK_EQ(fake.tx_deactivations.load(), 1);
 }
 
 TEST(Lifecycle_Tx_CloseDeviceWhileRunning,
-	"Soapy::CloseAll while TxThread is streaming (wrong teardown order)",
+	"Soapy::close_all while TxThread is streaming (wrong teardown order)",
 	"closing the device under a running TX thread must not crash: the worker notices the closed "
-	"stream and ends, the callback stops being called, and a later Stop() still joins")
+	"stream and ends, the callback stops being called, and a later stop() still joins")
 {
-	FakeSdrState& fake = fakeState();
-	resetFakeForFreeTx();
+	FakeSdrState& fake = fake_state();
+	reset_fake_for_free_tx();
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
-	tx.Start(&sdr, &probe);
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
 
-	setContext("CloseAll() while the TX thread is streaming");
-	sdr.CloseAll();
+	set_context("close_all() while the TX thread is streaming");
+	sdr.close_all();
 
 	settle(std::chrono::milliseconds(100));
 	const size_t after_close = probe.calls();
@@ -133,71 +133,71 @@ TEST(Lifecycle_Tx_CloseDeviceWhileRunning,
 	CHECK_EQ(probe.calls(), after_close); // the stream is gone, the worker has ended
 	CHECK(fake.tx_closed.load());
 
-	setContext("Stop() after the device was closed");
-	tx.Stop();
+	set_context("stop() after the device was closed");
+	tx.stop();
 }
 
 TEST(Lifecycle_Tx_Restart,
-	"TxThread::Start after Stop",
-	"a TxThread can be started again after Stop(): each of 3 runs calls the callback and writes "
-	"data, nothing is called after a Stop(), and the device sees matching activations and deactivations")
+	"TxThread::start after stop",
+	"a TxThread can be started again after stop(): each of 3 runs calls the callback and writes "
+	"data, nothing is called after a stop(), and the device sees matching activations and deactivations")
 {
-	FakeSdrState& fake = fakeState();
-	resetFakeForFreeTx();
+	FakeSdrState& fake = fake_state();
+	reset_fake_for_free_tx();
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
 	for(int run = 1; run <= 3; run++) {
-		setContext(cat("run ", run, " of 3: Start, stream, Stop"));
-		probe.beginRun();
-		fake.clearTx();
-		tx.Start(&sdr, &probe);
-		REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
-		REQUIRE(fake.waitForTxSamples(kBlock, kTimeout));
-		tx.Stop();
+		set_context(cat("run ", run, " of 3: start, stream, stop"));
+		probe.begin_run();
+		fake.clear_tx();
+		tx.start(&sdr, &probe);
+		REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+		REQUIRE(fake.wait_for_tx_samples(kBlock, kTimeout));
+		tx.stop();
 
 		const size_t after_stop = probe.calls();
 		settle(std::chrono::milliseconds(30));
 		CHECK_EQ(probe.calls(), after_stop);
-		CHECK(!sdr.isTxActive());
+		CHECK(!sdr.is_tx_active());
 	}
 
-	setContext("device activity after 3 runs");
+	set_context("device activity after 3 runs");
 	CHECK_EQ(fake.tx_activations.load(), 3);
 	CHECK_EQ(fake.tx_deactivations.load(), 3);
 }
 
 TEST(Lifecycle_Tx_RestartConfiguration,
-	"TxThread::Start after Stop, and Stop() releasing the configured DSP stages",
-	"configuration set before a restart takes effect, and Stop() clears the previous one: a shift "
+	"TxThread::start after stop, and stop() releasing the configured DSP stages",
+	"configuration set before a restart takes effect, and stop() clears the previous one: a shift "
 	"configured for one run is gone in the next run unless it is configured again")
 {
 	const size_t kCapture = 4096;
-	FakeSdrState& fake = fakeState();
-	resetFakeForFreeTx(kCapture);
+	FakeSdrState& fake = fake_state();
+	reset_fake_for_free_tx(kCapture);
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
 	struct Run { const char* what; bool configure; double shift; double expected; };
 	const Run runs[] = {
 		{"shift +0.1 configured", true, +0.10, kTone + 0.10},
-		{"no configuration after Stop() -> unshifted", false, 0.0, kTone},
+		{"no configuration after stop() -> unshifted", false, 0.0, kTone},
 		{"shift -0.1 configured", true, -0.10, kTone - 0.10},
 	};
 
 	for(const Run& r : runs) {
-		setContext(cat(r.what, " -> expect tone at ", r.expected));
+		set_context(cat(r.what, " -> expect tone at ", r.expected));
 		if(r.configure) {
-			tx.SetFrequencyShift(r.shift);
+			tx.set_frequency_shift(r.shift);
 		}
-		fake.clearTx();
-		tx.Start(&sdr, &probe);
-		REQUIRE(fake.waitForTxSamples(kCapture, kTimeout));
-		tx.Stop();
+		fake.clear_tx();
+		tx.start(&sdr, &probe);
+		REQUIRE(fake.wait_for_tx_samples(kCapture, kTimeout));
+		tx.stop();
 
 		std::vector<int16_t> capture;
 		{
@@ -205,121 +205,121 @@ TEST(Lifecycle_Tx_RestartConfiguration,
 			capture = fake.tx_capture;
 		}
 		REQUIRE_EQ(capture.size(), kCapture * 2);
-		CHECK_NEAR(estimateFreq(capture.data(), kCapture, kSkipTransient), r.expected, kFreqTol);
+		CHECK_NEAR(estimate_freq(capture.data(), kCapture, kSkipTransient), r.expected, kFreqTol);
 	}
 }
 
 TEST(Lifecycle_Tx_DoubleStart,
-	"TxThread::Start twice",
+	"TxThread::start twice",
 	"starting an already-started TxThread throws std::runtime_error; the stream keeps running "
-	"and a single Stop() cleans up")
+	"and a single stop() cleans up")
 {
-	resetFakeForFreeTx();
+	reset_fake_for_free_tx();
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	tx.Start(&sdr, &probe);
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
 
-	setContext("second Start() while already running -> expect std::runtime_error");
-	CHECK_THROWS_AS(tx.Start(&sdr, &probe), std::runtime_error);
+	set_context("second start() while already running -> expect std::runtime_error");
+	CHECK_THROWS_AS(tx.start(&sdr, &probe), std::runtime_error);
 
-	setContext("stream is unaffected by the rejected Start()");
-	probe.beginRun();
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
+	set_context("stream is unaffected by the rejected start()");
+	probe.begin_run();
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
 
-	tx.Stop();
+	tx.stop();
 }
 
 TEST(Lifecycle_Tx_DoubleStop,
-	"TxThread::Stop idempotent",
-	"Stop() may be called without a prior Start(), or called twice, without throwing or crashing")
+	"TxThread::stop idempotent",
+	"stop() may be called without a prior start(), or called twice, without throwing or crashing")
 {
-	resetFakeForFreeTx();
+	reset_fake_for_free_tx();
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	setContext("Stop() before any Start()");
-	tx.Stop(); // never started, must not throw or crash
+	set_context("stop() before any start()");
+	tx.stop(); // never started, must not throw or crash
 
-	setContext("Stop() twice in a row");
-	tx.Stop(); // must not throw or crash
+	set_context("stop() twice in a row");
+	tx.stop(); // must not throw or crash
 
-	setContext("normal Start+Stop, then Stop() again");
-	tx.Start(&sdr, &probe);
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
-	tx.Stop();
-	CHECK(!sdr.isTxActive());
-	tx.Stop(); // second Stop after a completed one: must not throw or double-join
+	set_context("normal start+stop, then stop() again");
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	tx.stop();
+	CHECK(!sdr.is_tx_active());
+	tx.stop(); // second stop after a completed one: must not throw or double-join
 }
 
 TEST(Lifecycle_Tx_RestartWithoutReconfigure,
-	"TxThread::Start again without reconfiguring stages",
-	"after Stop() releases the configured interpolator, a new Start() still streams "
-	"(passthrough) because Stop() resets the stage counter")
+	"TxThread::start again without reconfiguring stages",
+	"after stop() releases the configured interpolator, a new start() still streams "
+	"(passthrough) because stop() resets the stage counter")
 {
-	resetFakeForFreeTx();
+	reset_fake_for_free_tx();
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	tx.SetInterpolation(2.0);
+	tx.set_interpolation(2.0);
 
-	setContext("first run with interpolation configured");
-	tx.Start(&sdr, &probe);
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
-	tx.Stop();
+	set_context("first run with interpolation configured");
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	tx.stop();
 
-	setContext("second run without reconfiguring: still streams (passthrough)");
-	probe.beginRun();
-	tx.Start(&sdr, &probe);
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
-	tx.Stop();
+	set_context("second run without reconfiguring: still streams (passthrough)");
+	probe.begin_run();
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	tx.stop();
 }
 
 TEST(Lifecycle_Tx_CallbackMetadata,
 	"TxCallbackIf -> TxThread -> writeStream flags/timeNs",
 	"flags and timestamp set by the TX callback are passed to the device unchanged")
 {
-	resetFakeForFreeTx();
-	FakeSdrState& fake = fakeState();
+	reset_fake_for_free_tx();
+	FakeSdrState& fake = fake_state();
 
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
-	probe.setMetadata(SOAPY_SDR_HAS_TIME, 555555LL);
+	probe.set_metadata(SOAPY_SDR_HAS_TIME, 555555LL);
 	anysoap::TxThread tx(kBlock);
 
-	tx.Start(&sdr, &probe);
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
-	tx.Stop();
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	tx.stop();
 
 	CHECK_EQ(fake.tx_write_flags_in, SOAPY_SDR_HAS_TIME);
 	CHECK_EQ(fake.tx_write_timeNs_in, 555555LL);
 }
 
 TEST(Lifecycle_Tx_PartialWrites,
-	"TxThread -> Soapy::WriteTxBlocking partial writes",
+	"TxThread -> Soapy::write_tx_blocking partial writes",
 	"a device that accepts only part of each buffer does not stall the TX thread; the whole buffer "
 	"is eventually written")
 {
-	resetFakeForFreeTx();
-	FakeSdrState& fake = fakeState();
+	reset_fake_for_free_tx();
+	FakeSdrState& fake = fake_state();
 	fake.tx_ret_override = 100; // device accepts at most 100 samples per writeStream call
 
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupTx();
+	sdr.setup_tx();
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	tx.Start(&sdr, &probe);
-	REQUIRE(probe.waitForSamples(kBlock * 2, kTimeout));
-	tx.Stop();
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	tx.stop();
 
 	CHECK(fake.tx_total >= kBlock * 2);
 	CHECK(fake.tx_write_calls > 2);

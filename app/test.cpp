@@ -118,10 +118,10 @@ static void sum_print(int16_t* d, size_t n)
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs);
+	virtual void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs);
 };
 
-void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs)
+void TestRxHandler::anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs)
 {
 	(void)flags;
 	(void)timeNs;
@@ -169,30 +169,30 @@ int main(int argc, char *argv[])
 
 		// Configure thru locked access
 		// Set Samplerate and BW so that hw filter attenuates aliases from outside sampling band low enough
-		sdr.Locked()->setSampleRate(SOAPY_SDR_RX, 0, 2.0e6);
-		sdr.Locked()->setBandwidth(SOAPY_SDR_RX, 0, 1.5e6); 
-		sdr.Locked()->setFrequency(SOAPY_SDR_RX, 0, 92.6e6);
-		sdr.Locked()->setGain(SOAPY_SDR_RX, 0, 60.0);
-		sdr.SetupRx();
+		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, 2.0e6);
+		sdr.locked()->setBandwidth(SOAPY_SDR_RX, 0, 1.5e6); 
+		sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, 92.6e6);
+		sdr.locked()->setGain(SOAPY_SDR_RX, 0, 60.0);
+		sdr.setup_rx();
 
 		// Rxthread organizes the sample processing in RX direction
 		anysoap::RxThread rx = anysoap::RxThread();
-		rx.SetCompensator();
-		rx.SetDecimation(2.0/0.2); //default UsableBw::InFsDiv16
-		//rx.SetDecimationHb(8, anysoap::UsableBw::InFsDiv16); rx.SetDecimationPoly(0x14070000);
-		//rx.SetDecimationHb(4, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x28700000);
-		//rx.SetDecimationHb(2, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0x50300000);
-		//rx.SetDecimationHb(1, anysoap::UsableBw::InFsDiv8); rx.SetDecimationPoly(0xa0700000);
+		rx.set_compensator();
+		rx.set_decimation(2.0/0.2); //default UsableBw::InFsDiv16
+		//rx.set_decimation_hb(8, anysoap::UsableBw::InFsDiv16); rx.set_decimation_poly(0x14070000);
+		//rx.set_decimation_hb(4, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x28700000);
+		//rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x50300000);
+		//rx.set_decimation_hb(1, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0xa0700000);
 		
-		rx.Start(&sdr, &rxCallBack);
+		rx.start(&sdr, &rxCallBack);
 
 		// Wait for Ctrl-C and stop data flow
 		while(!g_stop) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		}
 	
-		rx.Stop();
-		sdr.CloseAll();
+		rx.stop();
+		sdr.close_all();
 	}
 	catch (const std::exception &ex) {
 		std::cerr << "Exception: " << ex.what() << std::endl;

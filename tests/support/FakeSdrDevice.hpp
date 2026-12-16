@@ -92,18 +92,18 @@ struct FakeSdrState {
 	void reset();
 
 	// Forgets what TX captured and counted so far, e.g. between runs of the same test
-	void clearTx();
+	void clear_tx();
 
 	// Waits until at least n complex samples were written to TX
-	bool waitForTxSamples(size_t n, std::chrono::milliseconds timeout);
+	bool wait_for_tx_samples(size_t n, std::chrono::milliseconds timeout);
 
 	// Waits until all preloaded RX samples were handed to the reader. The reader's current loop
 	// iteration (processing + callback) completes before its thread can exit, so stopping the
 	// RX thread after this returns guarantees everything was delivered.
-	bool waitForRxConsumed(std::chrono::milliseconds timeout);
+	bool wait_for_rx_consumed(std::chrono::milliseconds timeout);
 };
 
-FakeSdrState& fakeState();
+FakeSdrState& fake_state();
 
 class FakeSdrDevice : public SoapySDR::Device {
 public:

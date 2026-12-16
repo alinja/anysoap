@@ -9,7 +9,7 @@
 // Wrapper of a SoapySDR device. Device string can be used to configure the device
 //
 //
-// ReadRxBlocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1280/2040/4080 depending on latency param 
+// read_rx_blocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1280/2040/4080 depending on latency param 
 //
 // Reading, writing and buffer access throw std::runtime_error when the device is not open or the stream is not set up
 // (or was closed), instead of touching a missing device.
@@ -40,11 +40,11 @@ public:
 	Soapy& operator=(const Soapy&) = delete;
 	~Soapy();
 
-	int OpenDeviceStr(std::string devicestr = "");
-	int AutoOpen(std::string driver = "");
-	//int SetOpenedDevice(SoapySDR::Device* sdr);
+	int open_device_str(std::string devicestr = "");
+	int auto_open(std::string driver = "");
+	//int set_opened_device(SoapySDR::Device* sdr);
 	
-	LockedAccess Locked() { 
+	LockedAccess locked() { 
 		if(!m_sdr) {
 			throw std::runtime_error("SDR not set up");
 		}
@@ -52,27 +52,27 @@ public:
 		return LockedAccess(m_mtx, *m_sdr);
 	}
 	
-	int SetupRx();
-	int SetupRx(SoapySDR::Kwargs streamArgs);
+	int setup_rx();
+	int setup_rx(SoapySDR::Kwargs streamArgs);
 	// Activate the RX stream. flags/timeNs/numElems are passed to SoapySDR::activateStream;
 	// timeNs is only meaningful together with SOAPY_SDR_HAS_TIME. If the stream is already
 	// active the call returns 1 and the arguments are ignored.
-	int StartRx(int flags = 0, long long timeNs = 0, size_t numElems = 0);
-	int ReadRxBlocking(int16_t* d, size_t n, int timeout_us);
+	int start_rx(int flags = 0, long long timeNs = 0, size_t numElems = 0);
+	int read_rx_blocking(int16_t* d, size_t n, int timeout_us);
 	// Same as above, but reports the SoapySDR flags and timestamp of the block. flags/timeNs are
 	// outputs and are meaningful when the call returns a positive sample count.
-	int ReadRxBlocking(int16_t* d, size_t n, int timeout_us, int& flags, long long& timeNs);
-	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us);
-	int AcqRxBuffer(int16_t** d, size_t *handle, int timeout_us, int& flags, long long& timeNs);
-	int RelRxBuffer(size_t handle);
-	int StopRx(int flags = 0, long long timeNs = 0);
-	void CloseRx();
+	int read_rx_blocking(int16_t* d, size_t n, int timeout_us, int& flags, long long& timeNs);
+	int acq_rx_buffer(int16_t** d, size_t *handle, int timeout_us);
+	int acq_rx_buffer(int16_t** d, size_t *handle, int timeout_us, int& flags, long long& timeNs);
+	int rel_rx_buffer(size_t handle);
+	int stop_rx(int flags = 0, long long timeNs = 0);
+	void close_rx();
 
-	int SetupTx();
-	int SetupTx(SoapySDR::Kwargs streamArgs);
-	// See StartRx() for the meaning of flags/timeNs/numElems.
-	int StartTx(int flags = 0, long long timeNs = 0, size_t numElems = 0);
-	int WriteTxBlocking(int16_t* d, size_t n, int timeout_us);
+	int setup_tx();
+	int setup_tx(SoapySDR::Kwargs streamArgs);
+	// See start_rx() for the meaning of flags/timeNs/numElems.
+	int start_tx(int flags = 0, long long timeNs = 0, size_t numElems = 0);
+	int write_tx_blocking(int16_t* d, size_t n, int timeout_us);
 	// Writes all n samples, looping over partial writes by the device. A positive timeout_us is an
 	// overall deadline for the whole buffer; negative or zero is passed to the device as-is.
 	// Returns n on success, otherwise the negative SoapySDR error code. flags is in/out: its value
@@ -80,20 +80,20 @@ public:
 	// timestamp of the first sample and is only used with SOAPY_SDR_HAS_TIME; if the write is
 	// split, only the first sub-write is timed (later ones are sent without a timestamp).
 	// SOAPY_SDR_END_BURST combined with a device that returns partial writes is not supported.
-	int WriteTxBlocking(int16_t* d, size_t n, int timeout_us, int& flags, long long timeNs);
-	int StopTx(int flags = 0, long long timeNs = 0);
-	void CloseTx();
+	int write_tx_blocking(int16_t* d, size_t n, int timeout_us, int& flags, long long timeNs);
+	int stop_tx(int flags = 0, long long timeNs = 0);
+	void close_tx();
 
-	void CloseAll();
+	void close_all();
 
 
-	bool isRxActive() const { return m_rx_active.load(); }
-	bool isTxActive() const { return m_tx_active.load(); }
+	bool is_rx_active() const { return m_rx_active.load(); }
+	bool is_tx_active() const { return m_tx_active.load(); }
 
 private:
 	// Throw std::runtime_error unless the device is open and the stream is set up. Caller holds the stream mutex.
-	void requireRxStream() const;
-	void requireTxStream() const;
+	void require_rx_stream() const;
+	void require_tx_stream() const;
 
 	std::mutex m_mtx;
 	std::mutex m_mtx_rx;

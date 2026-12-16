@@ -13,7 +13,7 @@ class FmRadioMpxDecoder {
 public:
 	FmRadioMpxDecoder();
 
-	size_t processBlock(int16_t* d_in, size_t n, int16_t* d_out);
+	size_t process_block(int16_t* d_in, size_t n, int16_t* d_out);
 
 private:
 	int16_t m_prev_i;

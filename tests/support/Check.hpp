@@ -16,7 +16,7 @@
 //     TEST(Rx_Example, "RxThread -> IqModulator", "what is checked, in a sentence")
 //
 // These are printed when the test runs and by --list. Tests that loop over a table of cases call
-// setContext() with a label for the case (state the expected result in it); the label is printed
+// set_context() with a label for the case (state the expected result in it); the label is printed
 // when the case starts, attached to every failure in it, and cleared between tests.
 //
 // With -v every passing check is printed too, with the measured and expected values.
@@ -30,8 +30,8 @@ void fail(const char* file, int line, const std::string& msg);
 void pass(const std::string& msg);
 void note(const std::string& msg);
 bool verbose();
-void addTest(const char* name, const char* units, const char* what, void (*fn)());
-void setContext(const std::string& context);
+void add_test(const char* name, const char* units, const char* what, void (*fn)());
+void set_context(const std::string& context);
 
 // Runs fn() and returns true if it completed. A std::exception is accepted as "this case is
 // unsupported": it is reported as a note, not as a failure, and false is returned so the caller can
@@ -61,12 +61,12 @@ std::string cat(const Args&... args)
 struct Registrar {
 	Registrar(const char* name, const char* units, const char* what, void (*fn)())
 	{
-		addTest(name, units, what, fn);
+		add_test(name, units, what, fn);
 	}
 };
 
 template <typename A, typename B>
-bool checkEq(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
+bool check_eq(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
 {
 	if(a == b) {
 		if(verbose()) {
@@ -82,7 +82,7 @@ bool checkEq(const char* file, int line, const char* ea, const char* eb, const A
 	return false;
 }
 
-inline bool checkNear(const char* file, int line, const char* ea, const char* eb, double a, double b, double tol)
+inline bool check_near(const char* file, int line, const char* ea, const char* eb, double a, double b, double tol)
 {
 	if(std::fabs(a - b) <= tol) {
 		if(verbose()) {
@@ -99,7 +99,7 @@ inline bool checkNear(const char* file, int line, const char* ea, const char* eb
 }
 
 template <typename A, typename B>
-bool checkGe(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
+bool check_ge(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
 {
 	if(a >= b) {
 		if(verbose()) {
@@ -116,7 +116,7 @@ bool checkGe(const char* file, int line, const char* ea, const char* eb, const A
 }
 
 template <typename A, typename B>
-bool checkLe(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
+bool check_le(const char* file, int line, const char* ea, const char* eb, const A& a, const B& b)
 {
 	if(a <= b) {
 		if(verbose()) {
@@ -144,16 +144,16 @@ bool checkLe(const char* file, int line, const char* ea, const char* eb, const A
 } while(0)
 
 #define CHECK_EQ(a, b) \
-	::anysoap_test::checkEq(__FILE__, __LINE__, #a, #b, (a), (b))
+	::anysoap_test::check_eq(__FILE__, __LINE__, #a, #b, (a), (b))
 
 #define CHECK_NEAR(a, b, tol) \
-	::anysoap_test::checkNear(__FILE__, __LINE__, #a, #b, (a), (b), (tol))
+	::anysoap_test::check_near(__FILE__, __LINE__, #a, #b, (a), (b), (tol))
 
 #define CHECK_GE(a, b) \
-	::anysoap_test::checkGe(__FILE__, __LINE__, #a, #b, (a), (b))
+	::anysoap_test::check_ge(__FILE__, __LINE__, #a, #b, (a), (b))
 
 #define CHECK_LE(a, b) \
-	::anysoap_test::checkLe(__FILE__, __LINE__, #a, #b, (a), (b))
+	::anysoap_test::check_le(__FILE__, __LINE__, #a, #b, (a), (b))
 
 #define CHECK_THROWS(expr) do { \
 	bool threw_ = false; \
@@ -189,7 +189,7 @@ bool checkLe(const char* file, int line, const char* ea, const char* eb, const A
 } while(0)
 
 #define REQUIRE_EQ(a, b) do { \
-	if(!::anysoap_test::checkEq(__FILE__, __LINE__, #a, #b, (a), (b))) \
+	if(!::anysoap_test::check_eq(__FILE__, __LINE__, #a, #b, (a), (b))) \
 		throw ::anysoap_test::RequireFailure(); \
 } while(0)
 

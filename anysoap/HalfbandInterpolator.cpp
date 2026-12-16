@@ -25,10 +25,10 @@ HalfbandInterpolator::HalfbandInterpolator()
 	m_prev_i2 = 0;
 	m_prev_q1 = 0;
 	m_prev_q2 = 0;
-	SetMode(HbModeI::InFsDiv8_Att65dB);
+	set_mode(HbModeI::InFsDiv8_Att65dB);
 }
 
-void HalfbandInterpolator::SetMode(HbModeI mode)
+void HalfbandInterpolator::set_mode(HbModeI mode)
 {
 	switch(mode) {
 	case HbModeI::InFsDiv64_Att70dB:
@@ -70,22 +70,22 @@ void HalfbandInterpolator::SetMode(HbModeI mode)
 }
 
 
-size_t HalfbandInterpolator::processBlock(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandInterpolator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	switch(m_mode) {
 	case 3:
-		return processBlock3Tapb(d_in, n, d_out);
+		return process_block3_tapb(d_in, n, d_out);
 	case 7:
-		return processBlock7Tap(d_in, n, d_out);
+		return process_block7_tap(d_in, n, d_out);
 	case 15:
-		return processBlock15Tap(d_in, n, d_out);
+		return process_block15_tap(d_in, n, d_out);
 	default:
-		return processBlockFir(d_in, n, d_out);
+		return process_block_fir(d_in, n, d_out);
 	}
 }
 
 
-size_t HalfbandInterpolator::processBlockFir(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandInterpolator::process_block_fir(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -123,7 +123,7 @@ size_t HalfbandInterpolator::processBlockFir(int16_t* d_in, size_t n, int16_t* d
 	return (oidx)/2;
 }
 
-size_t HalfbandInterpolator::processBlock3Tap(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandInterpolator::process_block3_tap(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -169,7 +169,7 @@ size_t HalfbandInterpolator::processBlock3Tap(int16_t* d_in, size_t n, int16_t* 
 	return oidx;
 }
 
-size_t HalfbandInterpolator::processBlock3Tapb(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandInterpolator::process_block3_tapb(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	//const size_t mask = m_ring_mask >> 1;
@@ -232,7 +232,7 @@ size_t HalfbandInterpolator::processBlock3Tapb(int16_t* d_in, size_t n, int16_t*
 	return oidx;
 }
 
-size_t HalfbandInterpolator::processBlock7Tap(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandInterpolator::process_block7_tap(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -285,7 +285,7 @@ size_t HalfbandInterpolator::processBlock7Tap(int16_t* d_in, size_t n, int16_t* 
 	return oidx;
 }
 
-size_t HalfbandInterpolator::processBlock15Tap(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t HalfbandInterpolator::process_block15_tap(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;

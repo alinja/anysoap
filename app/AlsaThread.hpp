@@ -20,11 +20,11 @@ public:
     bool start();
     void stop();
 
-    void addSamples(const std::vector<int16_t>& samples);
+    void add_samples(const std::vector<int16_t>& samples);
 
 private:
     void run();
-    bool initAlsa();
+    bool init_alsa();
 
     std::string m_deviceName;
     unsigned int m_sampleRate;

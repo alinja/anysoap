@@ -59,7 +59,7 @@ void FakeSdrState::reset()
 	tx_closed = false;
 }
 
-void FakeSdrState::clearTx()
+void FakeSdrState::clear_tx()
 {
 	std::lock_guard<std::mutex> lock(mtx);
 	tx_capture.clear();
@@ -70,19 +70,19 @@ void FakeSdrState::clearTx()
 	tx_write_timeNs_calls.clear();
 }
 
-bool FakeSdrState::waitForTxSamples(size_t n, std::chrono::milliseconds timeout)
+bool FakeSdrState::wait_for_tx_samples(size_t n, std::chrono::milliseconds timeout)
 {
 	std::unique_lock<std::mutex> lock(mtx);
 	return tx_cv.wait_for(lock, timeout, [&] { return tx_total >= n; });
 }
 
-bool FakeSdrState::waitForRxConsumed(std::chrono::milliseconds timeout)
+bool FakeSdrState::wait_for_rx_consumed(std::chrono::milliseconds timeout)
 {
 	std::unique_lock<std::mutex> lock(mtx);
 	return rx_cv.wait_for(lock, timeout, [&] { return rx_pos >= rx_samples.size() / 2; });
 }
 
-FakeSdrState& fakeState()
+FakeSdrState& fake_state()
 {
 	static FakeSdrState state;
 	return state;
@@ -99,7 +99,7 @@ struct FakeStream {
 	std::vector<int16_t> direct; // buffer for acquireReadBuffer()
 };
 
-FakeStream* toFake(SoapySDR::Stream* stream)
+FakeStream* to_fake(SoapySDR::Stream* stream)
 {
 	return reinterpret_cast<FakeStream*>(stream);
 }
@@ -111,7 +111,7 @@ namespace anysoap_test {
 SoapySDR::Stream* FakeSdrDevice::setupStream(const int direction, const std::string& format,
 	const std::vector<size_t>&, const SoapySDR::Kwargs&)
 {
-	if (format != SOAPY_SDR_CS16) {
+	if(format != SOAPY_SDR_CS16) {
 		return nullptr;
 	}
 	FakeStream* s = new FakeStream{direction, {}};
@@ -120,14 +120,14 @@ SoapySDR::Stream* FakeSdrDevice::setupStream(const int direction, const std::str
 
 void FakeSdrDevice::closeStream(SoapySDR::Stream* stream)
 {
-	FakeStream* s = toFake(stream);
-	if (!s) {
+	FakeStream* s = to_fake(stream);
+	if(!s) {
 		return;
 	}
-	if (s->direction == SOAPY_SDR_RX) {
-		fakeState().rx_closed = true;
+	if(s->direction == SOAPY_SDR_RX) {
+		fake_state().rx_closed = true;
 	} else {
-		fakeState().tx_closed = true;
+		fake_state().tx_closed = true;
 	}
 	delete s;
 }
@@ -140,13 +140,13 @@ size_t FakeSdrDevice::getStreamMTU(SoapySDR::Stream*) const
 int FakeSdrDevice::activateStream(SoapySDR::Stream* stream, const int flags,
 	const long long timeNs, const size_t numElems)
 {
-	FakeSdrState& st = fakeState();
+	FakeSdrState& st = fake_state();
 	std::lock_guard<std::mutex> lock(st.mtx);
-	if (toFake(stream)->direction == SOAPY_SDR_RX) {
+	if(to_fake(stream)->direction == SOAPY_SDR_RX) {
 		st.rx_activate_flags = flags;
 		st.rx_activate_timeNs = timeNs;
 		st.rx_activate_numElems = numElems;
-		if (st.fail_activate_rx) {
+		if(st.fail_activate_rx) {
 			return SOAPY_SDR_STREAM_ERROR;
 		}
 		st.rx_activations++;
@@ -154,7 +154,7 @@ int FakeSdrDevice::activateStream(SoapySDR::Stream* stream, const int flags,
 		st.tx_activate_flags = flags;
 		st.tx_activate_timeNs = timeNs;
 		st.tx_activate_numElems = numElems;
-		if (st.fail_activate_tx) {
+		if(st.fail_activate_tx) {
 			return SOAPY_SDR_STREAM_ERROR;
 		}
 		st.tx_activations++;
@@ -164,9 +164,9 @@ int FakeSdrDevice::activateStream(SoapySDR::Stream* stream, const int flags,
 
 int FakeSdrDevice::deactivateStream(SoapySDR::Stream* stream, const int flags, const long long timeNs)
 {
-	FakeSdrState& st = fakeState();
+	FakeSdrState& st = fake_state();
 	std::lock_guard<std::mutex> lock(st.mtx);
-	if (toFake(stream)->direction == SOAPY_SDR_RX) {
+	if(to_fake(stream)->direction == SOAPY_SDR_RX) {
 		st.rx_deactivate_flags = flags;
 		st.rx_deactivate_timeNs = timeNs;
 		st.rx_deactivations++;
@@ -181,7 +181,7 @@ int FakeSdrDevice::deactivateStream(SoapySDR::Stream* stream, const int flags, c
 int FakeSdrDevice::readStream(SoapySDR::Stream*, void* const* buffs, const size_t numElems,
 	int& flags, long long& timeNs, const long timeoutUs)
 {
-	FakeSdrState& st = fakeState();
+	FakeSdrState& st = fake_state();
 	bool endless_tone = false;
 	{
 		std::lock_guard<std::mutex> lock(st.mtx);
@@ -189,12 +189,12 @@ int FakeSdrDevice::readStream(SoapySDR::Stream*, void* const* buffs, const size_
 		flags = st.rx_read_flags_out;
 		timeNs = st.rx_read_timeNs_out;
 
-		if (st.rx_tone_enabled) {
-			makeTone(static_cast<int16_t*>(buffs[0]), numElems, st.rx_tone_f, st.rx_tone_amp, st.rx_tone_phase);
+		if(st.rx_tone_enabled) {
+			make_tone(static_cast<int16_t*>(buffs[0]), numElems, st.rx_tone_f, st.rx_tone_amp, st.rx_tone_phase);
 			endless_tone = true;
 		} else {
 			const size_t total = st.rx_samples.size() / 2;
-			if (st.rx_pos < total) {
+			if(st.rx_pos < total) {
 				const size_t n = std::min(numElems, total - st.rx_pos);
 				std::memcpy(buffs[0], &st.rx_samples[st.rx_pos * 2], n * 2 * sizeof(int16_t));
 				st.rx_pos += n;
@@ -204,7 +204,7 @@ int FakeSdrDevice::readStream(SoapySDR::Stream*, void* const* buffs, const size_
 		}
 	}
 
-	if (endless_tone) {
+	if(endless_tone) {
 		// Paced, so an endless source does not make the reader spin flat out
 		std::this_thread::sleep_for(std::chrono::microseconds(100));
 		return static_cast<int>(numElems);
@@ -220,8 +220,8 @@ int FakeSdrDevice::readStream(SoapySDR::Stream*, void* const* buffs, const size_
 int FakeSdrDevice::acquireReadBuffer(SoapySDR::Stream* stream, size_t& handle,
 	const void** buffs, int& flags, long long& timeNs, const long timeoutUs)
 {
-	FakeStream* s = toFake(stream);
-	if (!s || s->direction != SOAPY_SDR_RX) {
+	FakeStream* s = to_fake(stream);
+	if(!s || s->direction != SOAPY_SDR_RX) {
 		return SOAPY_SDR_NOT_SUPPORTED;
 	}
 
@@ -230,7 +230,7 @@ int FakeSdrDevice::acquireReadBuffer(SoapySDR::Stream* stream, size_t& handle,
 	s->direct.resize(numElems * 2);
 	void* rbufs[1] = {s->direct.data()};
 	const int ret = readStream(stream, rbufs, numElems, flags, timeNs, timeoutUs);
-	if (ret < 0) {
+	if(ret < 0) {
 		return ret;
 	}
 	handle = 0;
@@ -245,7 +245,7 @@ void FakeSdrDevice::releaseReadBuffer(SoapySDR::Stream*, const size_t)
 int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, const size_t numElems,
 	int& flags, const long long timeNs, const long)
 {
-	FakeSdrState& st = fakeState();
+	FakeSdrState& st = fake_state();
 	size_t accepted = numElems;
 	bool pace;
 	{
@@ -256,16 +256,16 @@ int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, cons
 		st.tx_write_timeNs_calls.push_back(timeNs);
 
 		// Error injection: negative means fail every call, tx_fail_on_call fails one call
-		if (st.tx_ret_override < 0) {
+		if(st.tx_ret_override < 0) {
 			return st.tx_ret_override;
 		}
-		if (st.tx_fail_on_call > 0
+		if(st.tx_fail_on_call > 0
 			&& st.tx_write_flags_calls.size() == st.tx_fail_on_call) {
 			return st.tx_fail_code;
 		}
 
 		// Partial write injection: accept at most tx_ret_override samples
-		if (st.tx_ret_override > 0) {
+		if(st.tx_ret_override > 0) {
 			accepted = std::min<size_t>(accepted, static_cast<size_t>(st.tx_ret_override));
 		}
 
@@ -282,7 +282,7 @@ int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, cons
 	st.tx_cv.notify_all();
 
 	// Backpressure like a real device, but never drop data so counts stay exact
-	if (pace) {
+	if(pace) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 	return static_cast<int>(accepted);
@@ -292,19 +292,19 @@ int FakeSdrDevice::writeStream(SoapySDR::Stream*, const void* const* buffs, cons
 
 namespace {
 
-SoapySDR::KwargsList findFake(const SoapySDR::Kwargs&)
+SoapySDR::KwargsList find_fake(const SoapySDR::Kwargs&)
 {
 	SoapySDR::Kwargs kw;
 	kw["driver"] = "fake";
 	return SoapySDR::KwargsList{kw};
 }
 
-SoapySDR::Device* makeFake(const SoapySDR::Kwargs&)
+SoapySDR::Device* make_fake(const SoapySDR::Kwargs&)
 {
 	return new anysoap_test::FakeSdrDevice();
 }
 
 // Registered at static init. Lives in the test executable (not a static lib), so it cannot be dropped by the linker.
-SoapySDR::Registry g_fakeRegistry("fake", &findFake, &makeFake, SOAPY_SDR_ABI_VERSION);
+SoapySDR::Registry g_fakeRegistry("fake", &find_fake, &make_fake, SOAPY_SDR_ABI_VERSION);
 
 }

@@ -8,7 +8,7 @@ AlsaThread::~AlsaThread() {
 	stop();
 }
 
-bool AlsaThread::initAlsa() {
+bool AlsaThread::init_alsa() {
 	int err;
 	if((err = snd_pcm_open(&m_pcmHandle, m_deviceName.c_str(), SND_PCM_STREAM_PLAYBACK, 0)) < 0) {
 		throw std::runtime_error("Alsa open error");
@@ -32,7 +32,7 @@ bool AlsaThread::initAlsa() {
 
 bool AlsaThread::start() {
 	if(m_running) return true;
-	if(!initAlsa()) return false;
+	if(!init_alsa()) return false;
 
 	m_running = true;
 	m_workerThread = std::thread(&AlsaThread::run, this);
@@ -61,7 +61,7 @@ void AlsaThread::stop() {
 	}
 }
 
-void AlsaThread::addSamples(const std::vector<int16_t>& samples) {
+void AlsaThread::add_samples(const std::vector<int16_t>& samples) {
 	if(samples.empty()) return;
 
 	{

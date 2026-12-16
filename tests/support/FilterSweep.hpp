@@ -62,24 +62,24 @@ struct RxCase {
 	std::string name;
 	RxKind kind;
 	double ratio;          // Polyphase: its ratio. Auto: total ratio asked for. Halfband: unused
-	int hb;                // halfband ratio (1 = none); for Auto the one SetDecimation is expected to pick
+	int hb;                // halfband ratio (1 = none); for Auto the one set_decimation is expected to pick
 	anysoap::UsableBw bw;  // ignored when there are no halfband stages
 };
 
-inline RxCase rxHalfband(int hb, anysoap::UsableBw bw)
+inline RxCase rx_halfband(int hb, anysoap::UsableBw bw)
 {
-	return RxCase{"HB x" + std::to_string(hb) + " DIV" + std::to_string(usableBwDivisor(bw)),
+	return RxCase{"HB x" + std::to_string(hb) + " DIV" + std::to_string(usable_bw_divisor(bw)),
 		RxKind::Halfband, static_cast<double>(hb), hb, bw};
 }
 
-inline RxCase rxPoly(double ratio)
+inline RxCase rx_poly(double ratio)
 {
 	return RxCase{"Poly " + fixed(ratio, 2), RxKind::Polyphase, ratio, 1, anysoap::UsableBw::InFsDiv16};
 }
 
-inline RxCase rxAuto(double ratio, int hb, anysoap::UsableBw bw)
+inline RxCase rx_auto(double ratio, int hb, anysoap::UsableBw bw)
 {
-	return RxCase{"Auto " + fixed(ratio, 0) + " DIV" + std::to_string(usableBwDivisor(bw)),
+	return RxCase{"Auto " + fixed(ratio, 0) + " DIV" + std::to_string(usable_bw_divisor(bw)),
 		RxKind::Auto, ratio, hb, bw};
 }
 
@@ -94,24 +94,24 @@ struct RxPlan {
 	double alias_db = 0.0;
 };
 
-inline uint32_t configureRx(const RxCase& c, anysoap::RxThread& rx)
+inline uint32_t configure_rx(const RxCase& c, anysoap::RxThread& rx)
 {
 	switch(c.kind) {
 	case RxKind::Halfband:
-		rx.SetDecimationHb(c.hb, c.bw);
+		rx.set_decimation_hb(c.hb, c.bw);
 		return 0;
 	case RxKind::Polyphase: {
 		const uint32_t q28 = static_cast<uint32_t>(kUnitQ28 * c.ratio);
-		rx.SetDecimationPoly(q28);
+		rx.set_decimation_poly(q28);
 		return q28;
 	}
 	case RxKind::Auto:
-		return rx.SetDecimation(c.ratio, c.bw);
+		return rx.set_decimation(c.ratio, c.bw);
 	}
 	return 0;
 }
 
-inline RxPlan makeRxPlan(const RxCase& c, uint32_t q28)
+inline RxPlan make_rx_plan(const RxCase& c, uint32_t q28)
 {
 	RxPlan p;
 	p.q28 = q28;
@@ -122,8 +122,8 @@ inline RxPlan makeRxPlan(const RxCase& c, uint32_t q28)
 
 	p.alias_db = 1e9;
 	if(p.hb > 1) {
-		p.edge = std::min(p.edge, p.ratio * halfbandEdgeOfInputRate(c.bw));
-		p.alias_db = std::min(p.alias_db, halfbandChainAliasDb(p.hb, c.bw));
+		p.edge = std::min(p.edge, p.ratio * halfband_edge_of_input_rate(c.bw));
+		p.alias_db = std::min(p.alias_db, halfband_chain_alias_db(p.hb, c.bw));
 	}
 	if(p.has_poly) {
 		p.edge = std::min(p.edge, kPolyUsableEdge);
@@ -133,11 +133,11 @@ inline RxPlan makeRxPlan(const RxCase& c, uint32_t q28)
 }
 
 // Configures a pipe the way the test will, without running it
-inline RxPlan planFor(const RxCase& c)
+inline RxPlan plan_for(const RxCase& c)
 {
 	anysoap::RxThread rx(kFilterBlock);
-	const uint32_t q28 = configureRx(c, rx);
-	const RxPlan p = makeRxPlan(c, q28);
+	const uint32_t q28 = configure_rx(c, rx);
+	const RxPlan p = make_rx_plan(c, q28);
 	if(c.kind == RxKind::Auto) {
 		// Both the halfband ratio and the polyphase ratio matter for the specs, so the case must match the library
 		REQUIRE(std::fabs(p.ratio - c.ratio) <= 1e-6 * c.ratio);
@@ -151,14 +151,14 @@ struct ToneRun {
 };
 
 // Sends a tone at f_in thru the configured pipe and measures what comes out at g (cycles/sample of the output)
-inline ToneRun runRxTone(const RxCase& c, const RxPlan& plan, double f_in, double g, size_t n_out)
+inline ToneRun run_rx_tone(const RxCase& c, const RxPlan& plan, double f_in, double g, size_t n_out)
 {
 	size_t k_in = static_cast<size_t>(std::ceil((n_out + kSkipTransient + 16) * plan.ratio));
 	k_in = (k_in + kFilterBlock - 1) / kFilterBlock * kFilterBlock;
-	const std::vector<int16_t> input = toneVector(k_in, f_in, kToneAmp);
+	const std::vector<int16_t> input = tone_vector(k_in, f_in, kToneAmp);
 
 	uint32_t q28 = 0;
-	RxResult out = runRx(input, kFilterBlock, [&](anysoap::RxThread& rx) { q28 = configureRx(c, rx); });
+	RxResult out = run_rx(input, kFilterBlock, [&](anysoap::RxThread& rx) { q28 = configure_rx(c, rx); });
 	REQUIRE_EQ(q28, plan.q28);
 
 	const size_t n = out.data.size() / 2;
@@ -167,18 +167,18 @@ inline ToneRun runRxTone(const RxCase& c, const RxPlan& plan, double f_in, doubl
 
 	const int16_t* d = out.data.data() + 2 * kSkipTransient;
 	ToneRun r;
-	r.amp = measureTone(d, n_out, g).amp;
+	r.amp = measure_tone(d, n_out, g).amp;
 	const double probes[] = {0.10, -0.13, 0.31};
 	for(double off : probes) {
-		r.floor = std::max(r.floor, measureTone(d, n_out, wrapFreq(g + off)).amp);
+		r.floor = std::max(r.floor, measure_tone(d, n_out, wrap_freq(g + off)).amp);
 	}
 	return r;
 }
 
-inline void rxPassband(const RxCase& c)
+inline void rx_passband(const RxCase& c)
 {
-	const RxPlan plan = planFor(c);
-	setContext(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect gain within +-", kPassbandLimitDb,
+	const RxPlan plan = plan_for(c);
+	set_context(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect gain within +-", kPassbandLimitDb,
 		" dB over +-", fixed(plan.edge, 4)));
 
 	const double fractions[] = {-1.0, -0.8, -0.6, -0.4, -0.2, 0.2, 0.4, 0.6, 0.8, 1.0};
@@ -187,8 +187,8 @@ inline void rxPassband(const RxCase& c)
 	for(double fr : fractions) {
 		const double g = fr * plan.edge;
 		const double f_in = g / plan.ratio;
-		const ToneRun r = runRxTone(c, plan, f_in, g, kPassbandOut);
-		const double gain_db = toDb(r.amp / kToneAmp);
+		const ToneRun r = run_rx_tone(c, plan, f_in, g, kPassbandOut);
+		const double gain_db = to_db(r.amp / kToneAmp);
 		lo = std::min(lo, gain_db);
 		hi = std::max(hi, gain_db);
 		if(verbose()) {
@@ -203,7 +203,7 @@ inline void rxPassband(const RxCase& c)
 }
 
 // Zone numbers worth trying for a fold by ratio n: the nearest ones and the farthest one
-inline std::vector<int> zoneSet(double n)
+inline std::vector<int> zone_set(double n)
 {
 	std::set<int> z;
 	const int far = static_cast<int>(std::floor(n / 2));
@@ -224,11 +224,11 @@ struct AliasPoint {
 };
 
 // Input tones that come out at g in +-edge only because of aliasing: in-band content (k = j = 0) is the passband test
-inline std::vector<AliasPoint> aliasPoints(const RxPlan& plan)
+inline std::vector<AliasPoint> alias_points(const RxPlan& plan)
 {
 	std::vector<std::pair<int, int>> zones;
-	const std::vector<int> kz = plan.has_poly ? zoneSet(plan.poly) : std::vector<int>();
-	const std::vector<int> jz = plan.hb > 1 ? zoneSet(plan.hb) : std::vector<int>();
+	const std::vector<int> kz = plan.has_poly ? zone_set(plan.poly) : std::vector<int>();
+	const std::vector<int> jz = plan.hb > 1 ? zone_set(plan.hb) : std::vector<int>();
 	for(int k : kz) {
 		zones.push_back({k, 0});
 	}
@@ -261,22 +261,22 @@ inline std::vector<AliasPoint> aliasPoints(const RxPlan& plan)
 	return points;
 }
 
-inline void rxAlias(const RxCase& c)
+inline void rx_alias(const RxCase& c)
 {
-	const RxPlan plan = planFor(c);
-	setContext(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect aliases landing in +-", fixed(plan.edge, 4),
+	const RxPlan plan = plan_for(c);
+	set_context(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect aliases landing in +-", fixed(plan.edge, 4),
 		" at least ", plan.alias_db, " dB down (allowance ", kAliasAllowanceDb, ")"));
 
-	const std::vector<AliasPoint> points = aliasPoints(plan);
+	const std::vector<AliasPoint> points = alias_points(plan);
 	REQUIRE(!points.empty());
 
 	double worst = 1e9;
 	AliasPoint where{};
 	bool floor_limited = false;
 	for(const AliasPoint& p : points) {
-		const ToneRun r = runRxTone(c, plan, p.f_in, p.g, kAliasOut);
+		const ToneRun r = run_rx_tone(c, plan, p.f_in, p.g, kAliasOut);
 		const bool limited = r.amp < 2.0 * r.floor;
-		const double attn = toDb(kToneAmp / std::max(r.amp, r.floor));
+		const double attn = to_db(kToneAmp / std::max(r.amp, r.floor));
 		if(verbose()) {
 			pass(cat("k=", p.k, " j=", p.j, " lands at ", fixed(p.g, 4, true), " (in ", fixed(p.f_in, 5, true), "): ",
 				limited ? ">= " : "", fixed(attn, 1), " dB", limited ? " (measurement floor)" : ""));
@@ -315,29 +315,29 @@ struct QuietCout {
 };
 
 // Interpolation ratio the library actually uses for a request, from the q28 it returns
-inline double txActualRatio(uint32_t q28)
+inline double tx_actual_ratio(uint32_t q28)
 {
 	return kUnitQ28 / q28;
 }
 
 // Runs a tone at f_in (cycles/sample of the TX input) thru a TX pipe interpolating by ratio and measures the wanted
 // tone and, when with_images is set, every image in the output.
-inline TxMeasure runTxTone(double ratio, double f_in, bool with_images, double& actual_ratio)
+inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double& actual_ratio)
 {
 	const size_t target = kSkipTransient + kPassbandOut + 64;
 	uint32_t q28 = 0;
 	TxSource source = TxSource::tone(f_in, kToneAmp);
-	TxResult out = runTx(source, kFilterBlock, [&](anysoap::TxThread& tx) {
+	TxResult out = run_tx(source, kFilterBlock, [&](anysoap::TxThread& tx) {
 		QuietCout quiet;
-		q28 = tx.SetInterpolation(ratio);
+		q28 = tx.set_interpolation(ratio);
 	}, target);
-	actual_ratio = txActualRatio(q28);
+	actual_ratio = tx_actual_ratio(q28);
 
 	REQUIRE(out.capture.size() / 2 >= kSkipTransient + kPassbandOut);
 	const int16_t* d = out.capture.data() + 2 * kSkipTransient;
 
 	TxMeasure m;
-	m.wanted = measureTone(d, kPassbandOut, f_in / actual_ratio).amp;
+	m.wanted = measure_tone(d, kPassbandOut, f_in / actual_ratio).amp;
 	if(with_images) {
 		// Images of a tone at f_in are at (k + f_in)/ratio, k != 0, as far as they fit below Nyquist
 		const int kmax = static_cast<int>(std::ceil(actual_ratio / 2)) + 1;
@@ -346,7 +346,7 @@ inline TxMeasure runTxTone(double ratio, double f_in, bool with_images, double& 
 			if(k == 0 || std::fabs(f) > 0.499) {
 				continue;
 			}
-			const double a = measureTone(d, kPassbandOut, f).amp;
+			const double a = measure_tone(d, kPassbandOut, f).amp;
 			m.images++;
 			if(a > m.worst_image) {
 				m.worst_image = a;
@@ -357,9 +357,9 @@ inline TxMeasure runTxTone(double ratio, double f_in, bool with_images, double& 
 	return m;
 }
 
-inline void txPassband(double ratio)
+inline void tx_passband(double ratio)
 {
-	setContext(cat("Interp ", fixed(ratio, 2), " -> expect gain within +-", kPassbandLimitDb, " dB over +-",
+	set_context(cat("Interp ", fixed(ratio, 2), " -> expect gain within +-", kPassbandLimitDb, " dB over +-",
 		kPolyUsableEdge, " of the input rate"));
 
 	const double fractions[] = {-1.0, -0.8, -0.6, -0.4, -0.2, 0.2, 0.4, 0.6, 0.8, 1.0};
@@ -368,8 +368,8 @@ inline void txPassband(double ratio)
 	double actual = 0.0;
 	for(double fr : fractions) {
 		const double f_in = fr * kPolyUsableEdge;
-		const TxMeasure m = runTxTone(ratio, f_in, false, actual);
-		const double gain_db = toDb(m.wanted / kToneAmp);
+		const TxMeasure m = run_tx_tone(ratio, f_in, false, actual);
+		const double gain_db = to_db(m.wanted / kToneAmp);
 		lo = std::min(lo, gain_db);
 		hi = std::max(hi, gain_db);
 		if(verbose()) {
@@ -384,9 +384,9 @@ inline void txPassband(double ratio)
 	CHECK_LE(hi, kPassbandLimitDb);
 }
 
-inline void txImages(double ratio)
+inline void tx_images(double ratio)
 {
-	setContext(cat("Interp ", fixed(ratio, 2), " -> expect every image at least ", kPolyAliasDb,
+	set_context(cat("Interp ", fixed(ratio, 2), " -> expect every image at least ", kPolyAliasDb,
 		" dB below the wanted tone (allowance ", kAliasAllowanceDb, ")"));
 
 	const double fractions[] = {-1.0, -0.5, -0.12, 0.12, 0.5, 1.0};
@@ -397,9 +397,9 @@ inline void txImages(double ratio)
 	double actual = 0.0;
 	for(double fr : fractions) {
 		const double f_in = fr * kPolyUsableEdge;
-		const TxMeasure m = runTxTone(ratio, f_in, true, actual);
+		const TxMeasure m = run_tx_tone(ratio, f_in, true, actual);
 		REQUIRE(m.images > 0);
-		const double rejection = toDb(m.wanted / std::max(m.worst_image, 1e-6));
+		const double rejection = to_db(m.wanted / std::max(m.worst_image, 1e-6));
 		images = m.images;
 		if(verbose()) {
 			pass(cat("in ", fixed(f_in, 4, true), ": worst of ", m.images, " images ", fixed(rejection, 1),

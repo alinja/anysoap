@@ -15,7 +15,7 @@ namespace {
 const size_t kBlock = 4096;
 
 // rms of the output tone relative to the input tone amplitude, after the filter transient
-double gainOf(const std::vector<int16_t>& out, double in_amp)
+double gain_of(const std::vector<int16_t>& out, double in_amp)
 {
 	const size_t n = out.size() / 2;
 	return rms(out.data() + kSkipTransient * 2, n - kSkipTransient) / in_amp;
@@ -24,19 +24,19 @@ double gainOf(const std::vector<int16_t>& out, double in_amp)
 }
 
 TEST(Rx_PassThroughBitExact,
-	"Soapy::ReadRxBlocking -> RxThread (no DSP stages configured)",
+	"Soapy::read_rx_blocking -> RxThread (no DSP stages configured)",
 	"samples from the device reach the user callback unchanged, including a short last read; "
 	"no callback is longer than the block size")
 {
 	const size_t total = kBlock * 5 / 2; // 2.5 blocks, so the last device read is short
-	setContext(cat("pattern of ", total, " samples in blocks of ", kBlock, " -> expect identical output"));
+	set_context(cat("pattern of ", total, " samples in blocks of ", kBlock, " -> expect identical output"));
 	std::vector<int16_t> input(total * 2);
-	fillPattern(input.data(), total, 0);
+	fill_pattern(input.data(), total, 0);
 
-	RxResult out = runRx(input, kBlock, nullptr);
+	RxResult out = run_rx(input, kBlock, nullptr);
 
 	REQUIRE_EQ(out.data.size(), input.size());
-	CHECK_EQ(firstMismatch(out.data, input), input.size()); // equals size when no mismatch
+	CHECK_EQ(first_mismatch(out.data, input), input.size()); // equals size when no mismatch
 	size_t max_len = 0;
 	for(size_t len : out.callback_lens) {
 		max_len = std::max(max_len, len);
@@ -45,22 +45,22 @@ TEST(Rx_PassThroughBitExact,
 }
 
 TEST(Rx_FrequencyShift,
-	"RxThread::SetFrequencyShift -> IqModulator (direction and size of the shift)",
+	"RxThread::set_frequency_shift -> IqModulator (direction and size of the shift)",
 	"a tone moves by +shift, -shift and 0 (normalized to the sample rate); sample count and "
 	"amplitude stay unchanged")
 {
 	const double f0 = 0.05;
 	const double amp = 10000.0;
 	const size_t n = kBlock * 4;
-	const std::vector<int16_t> input = toneVector(n, f0, amp);
+	const std::vector<int16_t> input = tone_vector(n, f0, amp);
 
 	const double shifts[] = {+0.10, -0.10, 0.0};
 	for(double shift : shifts) {
-		setContext(cat("tone ", f0, ", shift ", shift, " -> expect tone at ", wrapFreq(f0 + shift)));
-		RxResult out = runRx(input, kBlock, [&](anysoap::RxThread& rx) { rx.SetFrequencyShift(shift); });
+		set_context(cat("tone ", f0, ", shift ", shift, " -> expect tone at ", wrap_freq(f0 + shift)));
+		RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& rx) { rx.set_frequency_shift(shift); });
 
 		REQUIRE_EQ(out.data.size(), input.size());
-		CHECK_NEAR(estimateFreq(out.data.data(), n, kSkipTransient), wrapFreq(f0 + shift), kFreqTol);
+		CHECK_NEAR(estimate_freq(out.data.data(), n, kSkipTransient), wrap_freq(f0 + shift), kFreqTol);
 		CHECK_NEAR(rms(out.data.data(), n) / amp, 1.0, 0.01);
 	}
 }
@@ -71,14 +71,14 @@ TEST(Rx_FrequencyShiftWraps,
 {
 	const double f0 = 0.4;
 	const double shift = 0.2;
-	setContext(cat("tone ", f0, ", shift +", shift, " = 0.6 -> expect wrap to -0.4"));
+	set_context(cat("tone ", f0, ", shift +", shift, " = 0.6 -> expect wrap to -0.4"));
 	const size_t n = kBlock * 4;
-	const std::vector<int16_t> input = toneVector(n, f0, 10000.0);
+	const std::vector<int16_t> input = tone_vector(n, f0, 10000.0);
 
-	RxResult out = runRx(input, kBlock, [&](anysoap::RxThread& rx) { rx.SetFrequencyShift(shift); });
+	RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& rx) { rx.set_frequency_shift(shift); });
 
 	REQUIRE_EQ(out.data.size(), input.size());
-	CHECK_NEAR(estimateFreq(out.data.data(), n, kSkipTransient), -0.4, kFreqTol);
+	CHECK_NEAR(estimate_freq(out.data.data(), n, kSkipTransient), -0.4, kFreqTol);
 }
 
 // The shift is chosen so that one block advances the oscillator by a fractional number of cycles
@@ -93,18 +93,18 @@ TEST(Rx_ShiftPhaseContinuousAcrossBlocks,
 	const size_t n = block * 8;
 	const double f_in = 0.02;
 	const double shift = 0.1234;
-	setContext(cat("blocks of ", block, ", tone ", f_in, " + shift ", shift, " -> expect every phase step ",
+	set_context(cat("blocks of ", block, ", tone ", f_in, " + shift ", shift, " -> expect every phase step ",
 		f_in + shift));
-	const std::vector<int16_t> input = toneVector(n, f_in, 10000.0);
+	const std::vector<int16_t> input = tone_vector(n, f_in, 10000.0);
 
-	RxResult out = runRx(input, block, [&](anysoap::RxThread& rx) { rx.SetFrequencyShift(shift); });
+	RxResult out = run_rx(input, block, [&](anysoap::RxThread& rx) { rx.set_frequency_shift(shift); });
 
 	REQUIRE_EQ(out.data.size(), input.size());
-	CHECK_NEAR(maxPhaseStepError(out.data.data(), n, f_in + shift, 0), 0.0, kPhaseStepTol);
+	CHECK_NEAR(max_phase_step_error(out.data.data(), n, f_in + shift, 0), 0.0, kPhaseStepTol);
 }
 
 TEST(Rx_DecimationCounts,
-	"RxThread::SetDecimation -> PolyDecimator (ratios up to 8), plus HalfbandDecimator stages above that",
+	"RxThread::set_decimation -> PolyDecimator (ratios up to 8), plus HalfbandDecimator stages above that",
 	"output sample count follows the decimation ratio for several ratios and read block sizes: "
 	"exactly floor(K*2^28/q) with the polyphase decimator alone, within 2 samples when halfband "
 	"stages are in front; no callback is longer than ceil(block/ratio)+1")
@@ -112,15 +112,15 @@ TEST(Rx_DecimationCounts,
 	const double ratios[] = {2.0, 2.5, 4.0, 5.0, 7.3, 10.0, 20.0};
 	const size_t blocks[] = {4096, 1000};
 	const size_t n = 64000;
-	const std::vector<int16_t> input = toneVector(n, 0.01, 8000.0);
+	const std::vector<int16_t> input = tone_vector(n, 0.01, 8000.0);
 
 	for(size_t block : blocks) {
 		for(double ratio : ratios) {
-			setContext(cat("decimate by ", ratio, " (", ratio <= 8.0 ? "polyphase only" : "halfband + polyphase",
+			set_context(cat("decimate by ", ratio, " (", ratio <= 8.0 ? "polyphase only" : "halfband + polyphase",
 				"), blocks of ", block, " -> expect ~", n / ratio, " samples"));
 
 			uint32_t q28 = 0;
-			RxResult out = runRx(input, block, [&](anysoap::RxThread& rx) { q28 = rx.SetDecimation(ratio); });
+			RxResult out = run_rx(input, block, [&](anysoap::RxThread& rx) { q28 = rx.set_decimation(ratio); });
 			const size_t out_n = out.data.size() / 2;
 
 			if(ratio <= 8.0) {
@@ -156,15 +156,15 @@ TEST(Rx_DecimationScalesToneFrequency,
 
 	for(double ratio : ratios) {
 		for(double f_out : f_outs) {
-			setContext(cat("decimate by ", ratio, ", input tone ", f_out / ratio, " -> expect output tone ", f_out));
+			set_context(cat("decimate by ", ratio, ", input tone ", f_out / ratio, " -> expect output tone ", f_out));
 
-			const std::vector<int16_t> input = toneVector(n, f_out / ratio, amp);
-			RxResult out = runRx(input, kBlock, [&](anysoap::RxThread& rx) { rx.SetDecimation(ratio); });
+			const std::vector<int16_t> input = tone_vector(n, f_out / ratio, amp);
+			RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& rx) { rx.set_decimation(ratio); });
 
 			const size_t out_n = out.data.size() / 2;
 			REQUIRE(out_n > kSkipTransient * 4);
-			CHECK_NEAR(estimateFreq(out.data.data(), out_n, kSkipTransient), f_out, kFreqTol);
-			CHECK_NEAR(gainOf(out.data, amp), 1.0, kGainTol); // sanity only, not a filter spec
+			CHECK_NEAR(estimate_freq(out.data.data(), out_n, kSkipTransient), f_out, kFreqTol);
+			CHECK_NEAR(gain_of(out.data, amp), 1.0, kGainTol); // sanity only, not a filter spec
 		}
 	}
 }
@@ -178,17 +178,17 @@ TEST(Rx_ShiftThenDecimate,
 	const double shift = 0.03;
 	const double amp = 10000.0;
 	const size_t n = 32768;
-	setContext(cat("tone ", f_in, ", shift ", shift, " at input rate, decimate by ", ratio,
+	set_context(cat("tone ", f_in, ", shift ", shift, " at input rate, decimate by ", ratio,
 		" -> expect output tone ", (f_in + shift) * ratio));
-	const std::vector<int16_t> input = toneVector(n, f_in, amp);
+	const std::vector<int16_t> input = tone_vector(n, f_in, amp);
 
-	RxResult out = runRx(input, kBlock, [&](anysoap::RxThread& rx) {
-		rx.SetFrequencyShift(shift);
-		rx.SetDecimation(ratio);
+	RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& rx) {
+		rx.set_frequency_shift(shift);
+		rx.set_decimation(ratio);
 	});
 
 	const size_t out_n = out.data.size() / 2;
 	REQUIRE(out_n > kSkipTransient * 4);
-	CHECK_NEAR(estimateFreq(out.data.data(), out_n, kSkipTransient), (f_in + shift) * ratio, kFreqTol);
-	CHECK_NEAR(gainOf(out.data, amp), 1.0, kGainTol);
+	CHECK_NEAR(estimate_freq(out.data.data(), out_n, kSkipTransient), (f_in + shift) * ratio, kFreqTol);
+	CHECK_NEAR(gain_of(out.data, amp), 1.0, kGainTol);
 }

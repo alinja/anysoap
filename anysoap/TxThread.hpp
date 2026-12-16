@@ -22,11 +22,11 @@
 // * Polyphase interpolation with Halfband pre-filters
 //
 // Lifecycle:
-// * Start() throws std::invalid_argument for a null Soapy or callback, and std::runtime_error if already started.
-// * Stop() joins the worker and releases all configured processing stages, so configure again before restarting.
-//   The thread can be started again after Stop().
+// * start() throws std::invalid_argument for a null Soapy or callback, and std::runtime_error if already started.
+// * stop() joins the worker and releases all configured processing stages, so configure again before restarting.
+//   The thread can be started again after stop().
 // * Errors inside the worker (stream not set up, activation refused, device closed under the running thread)
-//   end the worker and are reported on stderr; Stop() still works. Stop the thread before closing the device.
+//   end the worker and are reported on stderr; stop() still works. stop the thread before closing the device.
 //
 #include "RxThread.hpp"
 
@@ -35,10 +35,10 @@ namespace anysoap {
 class TxCallbackIf {
 public:
 	virtual ~TxCallbackIf() = default;
-	//virtual void ReceiverCallbackFn(int16_t* d, size_t n) = 0;
+	//virtual void receiver_callback_fn(int16_t* d, size_t n) = 0;
 	// Fills the block and sets flags/timeNs for the following writeStream() call. Set
 	// SOAPY_SDR_HAS_TIME in flags if timeNs carries a valid timestamp.
-	virtual size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs) = 0;
+	virtual size_t anysoap_tx_callback(int16_t* d, size_t n, int& flags, long long& timeNs) = 0;
 	// TODO(tx): return value from callback?
 };
 
@@ -49,18 +49,18 @@ public:
 	TxThread& operator=(const TxThread&) = delete;
 	~TxThread();
 
-	//void SetCompensator(bool dc = true);
-	void SetFrequencyShift(double shift_normalized);
-	//void SetDecimationHb(int ratio, UsableBw bw);
-	void SetInterpolationPoly(uint32_t decimationRatio_q28);
-	uint32_t SetInterpolation(double ratio, UsableBw bw=UsableBw::InFsDiv16);
-	//void TuneDecimation(uint32_t decimationRatio_q28);
-	void Start(Soapy *soapy, TxCallbackIf* cb);
-	void Stop();
+	//void set_compensator(bool dc = true);
+	void set_frequency_shift(double shift_normalized);
+	//void set_decimation_hb(int ratio, UsableBw bw);
+	void set_interpolation_poly(uint32_t decimationRatio_q28);
+	uint32_t set_interpolation(double ratio, UsableBw bw=UsableBw::InFsDiv16);
+	//void tune_decimation(uint32_t decimationRatio_q28);
+	void start(Soapy *soapy, TxCallbackIf* cb);
+	void stop();
 
 private:
-	void workerFunction();
-	void workerLoop();
+	void worker_function();
+	void worker_loop();
 
 	std::mutex m_mtx;          //protects processing states
 	std::mutex m_mtx_thread;   //protects thread state

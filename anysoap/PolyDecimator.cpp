@@ -79,12 +79,12 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	if(mode) {
 		double cutoff = 0.962/decimRatio;
 		size_t tapsPerPhase = 32*decimRatio;  // 85% output BW, ~80dB stopband attn
-		linearCoeffs = generatePolyphaseCoeffs(m_num_phases, tapsPerPhase, cutoff/2);
+		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2);
 		m_output_bit_shift = 15;
 	} else {
 		double cutoff = 0.8/decimRatio;
 		size_t tapsPerPhase = 12*decimRatio; // 70% outputBW, ~80dB stopband attn
-		linearCoeffs = generatePolyphaseCoeffs(m_num_phases, tapsPerPhase, cutoff/2);
+		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2);
 		m_output_bit_shift = 15;
 	}
 	m_rounding_compensation = (1 << (m_output_bit_shift - 1));
@@ -130,15 +130,15 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 }
 
 // For fast fine-tuning without filter update
-void PolyDecimator::TuneDecimationRatio(uint32_t decimationRatio_q28)
+void PolyDecimator::tune_decimation_ratio(uint32_t decimationRatio_q28)
 {
 	if(decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
-		throw std::invalid_argument("PolyDecimator::TuneDecimationRatio: decimationRatio_q28 invalid");
+		throw std::invalid_argument("PolyDecimator::tune_decimation_ratio: decimationRatio_q28 invalid");
 	}
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
 
-std::vector<int16_t> PolyDecimator::generatePolyphaseCoeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio) {
+std::vector<int16_t> PolyDecimator::generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio) {
 	size_t numTaps = numPhases * tapsPerPhase;
 	std::vector<double> protoCoeffs(numTaps, 0.0);
 	
@@ -180,7 +180,7 @@ std::vector<int16_t> PolyDecimator::generatePolyphaseCoeffs(size_t numPhases, si
 	return linearCoeffs;
 }
 
-size_t PolyDecimator::processBlock(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t PolyDecimator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	size_t mask = m_ring_mask >> 1;

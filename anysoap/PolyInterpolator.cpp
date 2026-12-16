@@ -70,7 +70,7 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 {
 	m_phase_mask = m_num_phases - 1;
 
-	TuneDecimationRatio(decimationRatio_q28);
+	tune_decimation_ratio(decimationRatio_q28);
 
 	std::vector<int16_t> linearCoeffs;
 	m_interp_ratio_q28 = 0x40000000;
@@ -79,12 +79,12 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 	if(mode) {
 		double cutoff = 0.963;
 		size_t tapsPerPhase = 32;  // 85% output BW, ~80dB stopband attn
-		linearCoeffs = generatePolyphaseCoeffs(m_num_phases, tapsPerPhase, cutoff/2);
+		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2);
 		m_output_bit_shift = 15;
 	} else {
 		double cutoff = 0.8;
 		size_t tapsPerPhase = 12; // 70% outputBW, ~75dB stopband attn
-		linearCoeffs = generatePolyphaseCoeffs(m_num_phases, tapsPerPhase, cutoff/2);
+		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2);
 		m_output_bit_shift = 15;
 	}
 	m_rounding_compensation = (1 << (m_output_bit_shift - 1));
@@ -130,14 +130,14 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 }
 
 // For fast fine-tuning without filter update
-void PolyInterpolator::TuneDecimationRatio(uint32_t decimationRatio_q28)
+void PolyInterpolator::tune_decimation_ratio(uint32_t decimationRatio_q28)
 {
 	if(decimationRatio_q28 == 0)
-		throw std::invalid_argument("PolyInterpolator::TuneDecimationRatio: decimationRatio_q28 invalid");
+		throw std::invalid_argument("PolyInterpolator::tune_decimation_ratio: decimationRatio_q28 invalid");
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
 
-std::vector<int16_t> PolyInterpolator::generatePolyphaseCoeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio) {
+std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio) {
 	size_t numTaps = numPhases * tapsPerPhase;
 	std::vector<double> protoCoeffs(numTaps, 0.0);
 	
@@ -181,7 +181,7 @@ std::vector<int16_t> PolyInterpolator::generatePolyphaseCoeffs(size_t numPhases,
 
 // No sanity checks (for performance)
 // Output write size is n/decim_ratio and not checked!
-size_t PolyInterpolator::processBlock(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t PolyInterpolator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	size_t mask = m_ring_mask >> 1;

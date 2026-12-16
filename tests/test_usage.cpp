@@ -17,7 +17,7 @@ const size_t kBlock = 4096;
 // A configuration the library rejects is fine: it throws. What must not happen is that the
 // rejected call leaves the thread half configured and crashes once streaming starts.
 TEST(Usage_Rx_FailedSetterKeepsStreaming,
-	"RxThread::SetDecimation, SetDecimationHb rejecting an unsupported setup",
+	"RxThread::set_decimation, set_decimation_hb rejecting an unsupported setup",
 	"after a rejected decimation setup (it may throw, which is accepted) the thread still starts, "
 	"streams and stops without crashing; the output rate after a rejection is not specified")
 {
@@ -26,26 +26,26 @@ TEST(Usage_Rx_FailedSetterKeepsStreaming,
 		std::function<void(anysoap::RxThread&)> reject;
 	};
 	const Case cases[] = {
-		{"SetDecimation(10), then SetDecimation(200): halfband by 16 unsupported at the default bandwidth",
-			[](anysoap::RxThread& rx) { rx.SetDecimation(200); }},
-		{"SetDecimation(10), then SetDecimationHb(3): not a power of two",
-			[](anysoap::RxThread& rx) { rx.SetDecimationHb(3, anysoap::UsableBw::InFsDiv16); }},
+		{"set_decimation(10), then set_decimation(200): halfband by 16 unsupported at the default bandwidth",
+			[](anysoap::RxThread& rx) { rx.set_decimation(200); }},
+		{"set_decimation(10), then set_decimation_hb(3): not a power of two",
+			[](anysoap::RxThread& rx) { rx.set_decimation_hb(3, anysoap::UsableBw::InFsDiv16); }},
 	};
 
-	resetFakeWithRxTone(0.01, 10000.0);
+	reset_fake_with_rx_tone(0.01, 10000.0);
 	anysoap::Soapy sdr("driver=fake");
-	sdr.SetupRx();
+	sdr.setup_rx();
 
 	for(const Case& c : cases) {
-		setContext(c.what);
+		set_context(c.what);
 
 		RxProbe probe;
 		anysoap::RxThread rx(kBlock);
-		CHECK_NO_THROW(rx.SetDecimation(10)); // halfband stage + polyphase, a valid starting point
+		CHECK_NO_THROW(rx.set_decimation(10)); // halfband stage + polyphase, a valid starting point
 		attempt(c.what, [&] { c.reject(rx); });
 
-		rx.Start(&sdr, &probe);
-		CHECK(probe.waitForSamples(200, kTimeout));
-		rx.Stop();
+		rx.start(&sdr, &probe);
+		CHECK(probe.wait_for_samples(200, kTimeout));
+		rx.stop();
 	}
 }

@@ -14,7 +14,7 @@ namespace {
 const size_t kBlock = 4096;
 
 // rms of the captured tone relative to the source tone amplitude, after the filter transient
-double gainOf(const std::vector<int16_t>& capture, double amp)
+double gain_of(const std::vector<int16_t>& capture, double amp)
 {
 	const size_t n = capture.size() / 2;
 	return rms(capture.data() + kSkipTransient * 2, n - kSkipTransient) / amp;
@@ -23,16 +23,16 @@ double gainOf(const std::vector<int16_t>& capture, double amp)
 }
 
 TEST(Tx_PassThroughBitExact,
-	"TxThread -> Soapy::WriteTxBlocking (no DSP stages configured)",
+	"TxThread -> Soapy::write_tx_blocking (no DSP stages configured)",
 	"what the user callback produces is what the device receives, unchanged, and the callback is "
 	"asked for exactly one block per call")
 {
-	setContext(cat("pattern source, blocks of ", kBlock, " -> expect identical capture"));
+	set_context(cat("pattern source, blocks of ", kBlock, " -> expect identical capture"));
 	TxSource source = TxSource::pattern();
-	TxResult out = runTx(source, kBlock, nullptr, kBlock * 4);
+	TxResult out = run_tx(source, kBlock, nullptr, kBlock * 4);
 
 	REQUIRE_EQ(out.capture.size(), source.data().size());
-	CHECK_EQ(firstMismatch(out.capture, source.data()), source.data().size());
+	CHECK_EQ(first_mismatch(out.capture, source.data()), source.data().size());
 
 	size_t bad_requests = 0;
 	for(size_t r : source.requests()) {
@@ -45,7 +45,7 @@ TEST(Tx_PassThroughBitExact,
 }
 
 TEST(Tx_InterpolationCounts,
-	"TxThread::SetInterpolation -> PolyInterpolator",
+	"TxThread::set_interpolation -> PolyInterpolator",
 	"the callback is asked for block/ratio samples per call, and the device receives "
 	"floor((K-1)*2^28/q) samples in total (the first input only primes the filter); no single "
 	"write exceeds the block size")
@@ -53,12 +53,12 @@ TEST(Tx_InterpolationCounts,
 	const double ratios[] = {1.5, 2.0, 2.5, 4.0, 6.94};
 
 	for(double ratio : ratios) {
-		setContext(cat("interpolate by ", ratio, ", blocks of ", kBlock, " -> expect ~", kBlock / ratio,
+		set_context(cat("interpolate by ", ratio, ", blocks of ", kBlock, " -> expect ~", kBlock / ratio,
 			" samples requested per call, ~", kBlock, " written"));
 
 		uint32_t q28 = 0;
 		TxSource source = TxSource::pattern();
-		TxResult out = runTx(source, kBlock, [&](anysoap::TxThread& tx) { q28 = tx.SetInterpolation(ratio); }, 40000);
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { q28 = tx.set_interpolation(ratio); }, 40000);
 
 		const size_t expected_request = static_cast<size_t>(
 			static_cast<uint64_t>(kBlock) * (q28 >> 16) / 0x1000);
@@ -70,7 +70,7 @@ TEST(Tx_InterpolationCounts,
 		}
 		CHECK_EQ(bad_requests, static_cast<size_t>(0));
 
-		const size_t k = source.totalReturned();
+		const size_t k = source.total_returned();
 		REQUIRE(k >= 1);
 		const size_t expected_out = static_cast<size_t>(((static_cast<uint64_t>(k) - 1) << 28) / q28);
 		CHECK_EQ(out.capture.size() / 2, expected_out);
@@ -91,21 +91,21 @@ TEST(Tx_InterpolationScalesToneFrequency,
 
 	for(double ratio : ratios) {
 		for(double f_u : f_us) {
-			setContext(cat("interpolate by ", ratio, ", user tone ", f_u, " -> expect output tone ", f_u / ratio));
+			set_context(cat("interpolate by ", ratio, ", user tone ", f_u, " -> expect output tone ", f_u / ratio));
 
 			TxSource source = TxSource::tone(f_u, amp);
-			TxResult out = runTx(source, kBlock, [&](anysoap::TxThread& tx) { tx.SetInterpolation(ratio); }, 40000);
+			TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { tx.set_interpolation(ratio); }, 40000);
 
 			const size_t n = out.capture.size() / 2;
 			REQUIRE(n > kSkipTransient * 4);
-			CHECK_NEAR(estimateFreq(out.capture.data(), n, kSkipTransient), f_u / ratio, kFreqTol);
-			CHECK_NEAR(gainOf(out.capture, amp), 1.0, kGainTol); // sanity only, not a filter spec
+			CHECK_NEAR(estimate_freq(out.capture.data(), n, kSkipTransient), f_u / ratio, kFreqTol);
+			CHECK_NEAR(gain_of(out.capture, amp), 1.0, kGainTol); // sanity only, not a filter spec
 		}
 	}
 }
 
 TEST(Tx_FrequencyShift,
-	"TxThread::SetFrequencyShift -> IqModulator (direction and size of the shift)",
+	"TxThread::set_frequency_shift -> IqModulator (direction and size of the shift)",
 	"a tone moves by +shift and -shift (normalized to the sample rate), wrapping past +-0.5; "
 	"sample count equals the callback total (no interpolation) and amplitude stays unchanged")
 {
@@ -118,15 +118,15 @@ TEST(Tx_FrequencyShift,
 	const double amp = 10000.0;
 
 	for(const Case& c : cases) {
-		setContext(cat("tone ", c.f_u, ", shift ", c.shift, " -> expect tone at ", c.expected,
+		set_context(cat("tone ", c.f_u, ", shift ", c.shift, " -> expect tone at ", c.expected,
 			c.f_u + c.shift > 0.5 ? " (wrapped)" : ""));
 
 		TxSource source = TxSource::tone(c.f_u, amp);
-		TxResult out = runTx(source, kBlock, [&](anysoap::TxThread& tx) { tx.SetFrequencyShift(c.shift); }, kBlock * 4);
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { tx.set_frequency_shift(c.shift); }, kBlock * 4);
 
 		const size_t n = out.capture.size() / 2;
-		CHECK_EQ(n, source.totalReturned()); // no interpolation: one output per input
-		CHECK_NEAR(estimateFreq(out.capture.data(), n, kSkipTransient), c.expected, kFreqTol);
+		CHECK_EQ(n, source.total_returned()); // no interpolation: one output per input
+		CHECK_NEAR(estimate_freq(out.capture.data(), n, kSkipTransient), c.expected, kFreqTol);
 		CHECK_NEAR(rms(out.capture.data(), n) / amp, 1.0, 0.01);
 	}
 }
@@ -139,18 +139,18 @@ TEST(Tx_ShiftIsAtOutputRate,
 	const double ratio = 2.0;
 	const double f_u = 0.2;
 	const double shift = 0.15;
-	setContext(cat("user tone ", f_u, ", interpolate by ", ratio, ", shift ", shift, " at output rate -> expect ",
+	set_context(cat("user tone ", f_u, ", interpolate by ", ratio, ", shift ", shift, " at output rate -> expect ",
 		f_u / ratio + shift, " (not ", (f_u + shift) / ratio, ")"));
 
 	TxSource source = TxSource::tone(f_u, 10000.0);
-	TxResult out = runTx(source, kBlock, [&](anysoap::TxThread& tx) {
-		tx.SetInterpolation(ratio);
-		tx.SetFrequencyShift(shift);
+	TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+		tx.set_interpolation(ratio);
+		tx.set_frequency_shift(shift);
 	}, 40000);
 
 	const size_t n = out.capture.size() / 2;
 	REQUIRE(n > kSkipTransient * 4);
-	CHECK_NEAR(estimateFreq(out.capture.data(), n, kSkipTransient), f_u / ratio + shift, kFreqTol);
+	CHECK_NEAR(estimate_freq(out.capture.data(), n, kSkipTransient), f_u / ratio + shift, kFreqTol);
 }
 
 // The shift is chosen so that one block advances the oscillator by a fractional number of cycles
@@ -164,13 +164,13 @@ TEST(Tx_ShiftPhaseContinuousAcrossBlocks,
 	const size_t block = 1000;
 	const double f_u = 0.02;
 	const double shift = 0.1234;
-	setContext(cat("blocks of ", block, ", tone ", f_u, " + shift ", shift, " -> expect every phase step ",
+	set_context(cat("blocks of ", block, ", tone ", f_u, " + shift ", shift, " -> expect every phase step ",
 		f_u + shift));
 
 	TxSource source = TxSource::tone(f_u, 10000.0);
-	TxResult out = runTx(source, block, [&](anysoap::TxThread& tx) { tx.SetFrequencyShift(shift); }, block * 20);
+	TxResult out = run_tx(source, block, [&](anysoap::TxThread& tx) { tx.set_frequency_shift(shift); }, block * 20);
 
 	const size_t n = out.capture.size() / 2;
 	REQUIRE(n > block * 2);
-	CHECK_NEAR(maxPhaseStepError(out.capture.data(), n, f_u + shift, 0), 0.0, kPhaseStepTol);
+	CHECK_NEAR(max_phase_step_error(out.capture.data(), n, f_u + shift, 0), 0.0, kPhaseStepTol);
 }

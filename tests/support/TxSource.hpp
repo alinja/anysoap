@@ -21,14 +21,14 @@ public:
 	static TxSource pattern() { return TxSource(Mode::Pattern, 0.0, 0.0); }
 	static TxSource tone(double f, double amp) { return TxSource(Mode::Tone, f, amp); }
 
-	size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs) override
+	size_t anysoap_tx_callback(int16_t* d, size_t n, int& flags, long long& timeNs) override
 	{
 		(void)flags;
 		(void)timeNs;
 		if(m_mode == Mode::Pattern) {
-			fillPattern(d, n, m_total);
+			fill_pattern(d, n, m_total);
 		} else {
-			makeTone(d, n, m_f, m_amp, m_phase);
+			make_tone(d, n, m_f, m_amp, m_phase);
 		}
 		m_requests.push_back(n);
 		m_data.insert(m_data.end(), d, d + n * 2);
@@ -37,7 +37,7 @@ public:
 	}
 
 	const std::vector<size_t>& requests() const { return m_requests; }
-	size_t totalReturned() const { return m_total; }
+	size_t total_returned() const { return m_total; }
 	const std::vector<int16_t>& data() const { return m_data; }
 
 private:

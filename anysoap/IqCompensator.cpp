@@ -13,7 +13,7 @@ IqCompensator::IqCompensator()
 	m_dc_acc_q = 0;
 }
 
-size_t IqCompensator::processBlock(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t IqCompensator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 	const int acc_q_size = 32;

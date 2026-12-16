@@ -12,7 +12,7 @@ FmRadioMpxDecoder::FmRadioMpxDecoder()
 	m_prev_q = 0;
 }
 
-size_t FmRadioMpxDecoder::processBlock(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t FmRadioMpxDecoder::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 

@@ -30,7 +30,7 @@ constexpr double kPolyAliasDb = 65.0;
 constexpr double kAliasAllowanceDb = 1.0;
 
 // N of UsableBw::InFsDivN
-inline int usableBwDivisor(anysoap::UsableBw bw)
+inline int usable_bw_divisor(anysoap::UsableBw bw)
 {
 	switch(bw) {
 	case anysoap::UsableBw::InFsDiv4: return 4;
@@ -43,7 +43,7 @@ inline int usableBwDivisor(anysoap::UsableBw bw)
 }
 
 // Halfband stage that is "input bandwidth fs/N" (HB_INPUT_BW_DIV_N_ATTNxx): alias attenuation in dB
-inline double halfbandStageAliasDb(int divisor)
+inline double halfband_stage_alias_db(int divisor)
 {
 	switch(divisor) {
 	case 4: return 70.0;
@@ -56,19 +56,19 @@ inline double halfbandStageAliasDb(int divisor)
 }
 
 // UsableBw::InFsDivN is a two-sided bandwidth of fs_in/N, so the usable band is +-fs_in/(2N)
-inline double halfbandEdgeOfInputRate(anysoap::UsableBw bw)
+inline double halfband_edge_of_input_rate(anysoap::UsableBw bw)
 {
-	return 1.0 / (2.0 * usableBwDivisor(bw));
+	return 1.0 / (2.0 * usable_bw_divisor(bw));
 }
 
 // A chain of hb_ratio (2, 4, 8, 16) is log2(hb_ratio) stages using divisors N, N/2, N/4, ... in
-// that order, see RxThread::SetDecimationHb. The chain is held to its weakest stage.
-inline double halfbandChainAliasDb(int hb_ratio, anysoap::UsableBw bw)
+// that order, see RxThread::set_decimation_hb. The chain is held to its weakest stage.
+inline double halfband_chain_alias_db(int hb_ratio, anysoap::UsableBw bw)
 {
 	double worst = 1e9;
-	int divisor = usableBwDivisor(bw);
+	int divisor = usable_bw_divisor(bw);
 	for(int r = hb_ratio; r > 1; r /= 2) {
-		worst = std::min(worst, halfbandStageAliasDb(divisor));
+		worst = std::min(worst, halfband_stage_alias_db(divisor));
 		divisor /= 2;
 	}
 	return worst;

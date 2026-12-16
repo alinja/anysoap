@@ -128,10 +128,10 @@ anysoap::PolyDecimator *gDecim;
 
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
-	virtual void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs);
+	virtual void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs);
 };
 
-void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs)
+void TestRxHandler::anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs)
 {
 	(void)flags;
 	(void)timeNs;
@@ -142,12 +142,12 @@ void TestRxHandler::AnysoapRxCallback(int16_t* d, size_t n, int flags, long long
 	int16_t buf_mpx_baseband[1024*16];
 	int16_t buf_audio[1024*16];
 
-	size_t n_dem = gFmDemod->processBlock(d, n, buf_dem);
-	size_t n_mpx_baseband = gDecim->processBlock(buf_dem, n_dem, buf_mpx_baseband);
-	size_t n_audio = gFmDecoder->processBlock(buf_mpx_baseband, n_mpx_baseband, buf_audio);
+	size_t n_dem = gFmDemod->process_block(d, n, buf_dem);
+	size_t n_mpx_baseband = gDecim->process_block(buf_dem, n_dem, buf_mpx_baseband);
+	size_t n_audio = gFmDecoder->process_block(buf_mpx_baseband, n_mpx_baseband, buf_audio);
 	
     std::vector<int16_t> chunk(buf_audio, buf_audio+n_audio*2);
-	gAlsa->addSamples(chunk);
+	gAlsa->add_samples(chunk);
 
 	//std::cout << "Main Read " << n << " samples." << std::endl;
 	sample_ctr += n;
@@ -195,20 +195,20 @@ int main(int argc, char *argv[])
 
 		// Soapy device settings
 		anysoap::Soapy sdr = anysoap::Soapy(" ");
-		sdr.Locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
-		sdr.Locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
-		sdr.Locked()->setBandwidth(SOAPY_SDR_RX, 0, 0.5e6);
-		sdr.Locked()->setGain(SOAPY_SDR_RX, 0, 85.0);
+		sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
+		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
+		sdr.locked()->setBandwidth(SOAPY_SDR_RX, 0, 0.5e6);
+		sdr.locked()->setGain(SOAPY_SDR_RX, 0, 85.0);
 
 		SoapySDR::Kwargs streamArgs;
 		streamArgs["latency"] = "1.0";
-		sdr.SetupRx(streamArgs);
+		sdr.setup_rx(streamArgs);
 
 		anysoap::RxThread rx = anysoap::RxThread(1024*16);
-		//rx.SetCompensator();
-		rx.SetFrequencyShift(offtune_khz*1000.0/fs);
-		rx.SetDecimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16); 
-		rx.Start(&sdr, &rxCallBack);
+		//rx.set_compensator();
+		rx.set_frequency_shift(offtune_khz*1000.0/fs);
+		rx.set_decimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16); 
+		rx.start(&sdr, &rxCallBack);
 
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		if(!gAlsa->start()) {
@@ -222,8 +222,8 @@ int main(int argc, char *argv[])
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		}
 	
-		rx.Stop();
-		sdr.CloseAll();
+		rx.stop();
+		sdr.close_all();
 	}
 	catch (const std::exception &ex) {
 		std::cerr << "Exception: " << ex.what() << std::endl;

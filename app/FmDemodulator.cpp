@@ -148,7 +148,7 @@ int32_t fast_atan2_i32_16bit(int32_t y, int32_t x) {
 
 
 //Full angle calculation
-size_t FmDemodulator::processBlock(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t FmDemodulator::process_block(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 
@@ -178,7 +178,7 @@ size_t FmDemodulator::processBlock(int16_t* d_in, size_t n, int16_t* d_out)
 }
 
 // Output imaginary part of diff, works monotonically to about pi/2, usable for binary FSK
-size_t FmDemodulator::processBlock2(int16_t* d_in, size_t n, int16_t* d_out) 
+size_t FmDemodulator::process_block2(int16_t* d_in, size_t n, int16_t* d_out) 
 {
 	size_t oidx = 0;
 

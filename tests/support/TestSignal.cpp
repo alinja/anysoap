@@ -6,45 +6,45 @@
 
 namespace anysoap_test {
 
-void fillPattern(int16_t* d, size_t n, size_t first_index)
+void fill_pattern(int16_t* d, size_t n, size_t first_index)
 {
-	for (size_t i = 0; i < n; i++) {
+	for(size_t i = 0; i < n; i++) {
 		const uint32_t k = static_cast<uint32_t>(first_index + i);
 		d[i * 2 + 0] = static_cast<int16_t>(k);
 		d[i * 2 + 1] = static_cast<int16_t>(0u - 3u * k);
 	}
 }
 
-void makeTone(int16_t* d, size_t n, double f, double amp, double& phase)
+void make_tone(int16_t* d, size_t n, double f, double amp, double& phase)
 {
-	for (size_t i = 0; i < n; i++) {
+	for(size_t i = 0; i < n; i++) {
 		d[i * 2 + 0] = static_cast<int16_t>(std::lround(amp * std::cos(phase)));
 		d[i * 2 + 1] = static_cast<int16_t>(std::lround(amp * std::sin(phase)));
 		phase += 2 * M_PI * f;
 	}
 }
 
-std::vector<int16_t> toneVector(size_t n, double f, double amp)
+std::vector<int16_t> tone_vector(size_t n, double f, double amp)
 {
 	std::vector<int16_t> v(n * 2);
 	double phase = 0.0;
-	makeTone(v.data(), n, f, amp, phase);
+	make_tone(v.data(), n, f, amp, phase);
 	return v;
 }
 
-double wrapFreq(double f)
+double wrap_freq(double f)
 {
 	return f - std::round(f);
 }
 
-double maxPhaseStepError(const int16_t* d, size_t n, double f, size_t skip)
+double max_phase_step_error(const int16_t* d, size_t n, double f, size_t skip)
 {
 	double worst = 0.0;
-	for (size_t k = skip + 1; k < n; k++) {
+	for(size_t k = skip + 1; k < n; k++) {
 		const std::complex<double> z0(d[2 * (k - 1)], d[2 * (k - 1) + 1]);
 		const std::complex<double> z1(d[2 * k], d[2 * k + 1]);
 		const double step = std::arg(z1 * std::conj(z0)) / (2 * M_PI);
-		const double err = std::fabs(wrapFreq(step - f));
+		const double err = std::fabs(wrap_freq(step - f));
 		worst = std::max(worst, err);
 	}
 	return worst;
@@ -52,11 +52,11 @@ double maxPhaseStepError(const int16_t* d, size_t n, double f, size_t skip)
 
 double rms(const int16_t* d, size_t n)
 {
-	if (n == 0) {
+	if(n == 0) {
 		return 0.0;
 	}
 	double sum = 0.0;
-	for (size_t i = 0; i < n; i++) {
+	for(size_t i = 0; i < n; i++) {
 		const double re = d[i * 2];
 		const double im = d[i * 2 + 1];
 		sum += re * re + im * im;
@@ -64,10 +64,10 @@ double rms(const int16_t* d, size_t n)
 	return std::sqrt(sum / n);
 }
 
-double estimateFreq(const int16_t* d, size_t n, size_t skip)
+double estimate_freq(const int16_t* d, size_t n, size_t skip)
 {
 	std::complex<double> acc = 0;
-	for (size_t k = skip + 1; k < n; k++) {
+	for(size_t k = skip + 1; k < n; k++) {
 		const std::complex<double> z0(d[2 * (k - 1)], d[2 * (k - 1) + 1]);
 		const std::complex<double> z1(d[2 * k], d[2 * k + 1]);
 		acc += z1 * std::conj(z0);
@@ -84,7 +84,7 @@ static double correlate(const int16_t* d, const std::vector<double>& w, double w
 	double ri = 0.0;
 	double acc_r = 0.0;
 	double acc_i = 0.0;
-	for (size_t i = 0; i < w.size(); i++) {
+	for(size_t i = 0; i < w.size(); i++) {
 		const double xr = d[2 * i];
 		const double xi = d[2 * i + 1];
 		acc_r += w[i] * (xr * rr - xi * ri);
@@ -92,7 +92,7 @@ static double correlate(const int16_t* d, const std::vector<double>& w, double w
 		const double nr = rr * c - ri * s;
 		ri = rr * s + ri * c;
 		rr = nr;
-		if ((i & 1023) == 1023) {
+		if((i & 1023) == 1023) {
 			const double norm = 1.0 / std::sqrt(rr * rr + ri * ri);
 			rr *= norm;
 			ri *= norm;
@@ -101,15 +101,15 @@ static double correlate(const int16_t* d, const std::vector<double>& w, double w
 	return std::sqrt(acc_r * acc_r + acc_i * acc_i) / wsum;
 }
 
-ToneMeasure measureTone(const int16_t* d, size_t n, double f, double search_bins)
+ToneMeasure measure_tone(const int16_t* d, size_t n, double f, double search_bins)
 {
 	std::vector<double> w(n);
 	double wsum = 0.0;
-	for (size_t i = 0; i < n; i++) {
+	for(size_t i = 0; i < n; i++) {
 		w[i] = 0.5 - 0.5 * std::cos(2 * M_PI * (i + 0.5) / n);
 		wsum += w[i];
 	}
-	if (search_bins <= 0.0) {
+	if(search_bins <= 0.0) {
 		return ToneMeasure{correlate(d, w, wsum, f), f};
 	}
 
@@ -121,8 +121,8 @@ ToneMeasure measureTone(const int16_t* d, size_t n, double f, double search_bins
 	double x2 = lo + phi * (hi - lo);
 	double y1 = correlate(d, w, wsum, x1);
 	double y2 = correlate(d, w, wsum, x2);
-	for (int it = 0; it < 30; it++) {
-		if (y1 < y2) {
+	for(int it = 0; it < 30; it++) {
+		if(y1 < y2) {
 			lo = x1;
 			x1 = x2;
 			y1 = y2;
@@ -139,16 +139,16 @@ ToneMeasure measureTone(const int16_t* d, size_t n, double f, double search_bins
 	return y1 > y2 ? ToneMeasure{y1, x1} : ToneMeasure{y2, x2};
 }
 
-double toDb(double amplitude_ratio)
+double to_db(double amplitude_ratio)
 {
 	return 20.0 * std::log10(std::max(amplitude_ratio, 1e-12));
 }
 
-size_t firstMismatch(const std::vector<int16_t>& a, const std::vector<int16_t>& b)
+size_t first_mismatch(const std::vector<int16_t>& a, const std::vector<int16_t>& b)
 {
 	const size_t n = std::min(a.size(), b.size());
-	for (size_t i = 0; i < n; i++) {
-		if (a[i] != b[i]) {
+	for(size_t i = 0; i < n; i++) {
+		if(a[i] != b[i]) {
 			return i;
 		}
 	}

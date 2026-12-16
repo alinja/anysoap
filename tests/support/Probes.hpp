@@ -13,7 +13,7 @@
 
 //
 // Light-weight callbacks for lifecycle tests, where streams run freely and only counts (and
-// sometimes the first few samples) matter. beginRun() resets the counters and must only be called
+// sometimes the first few samples) matter. begin_run() resets the counters and must only be called
 // while the thread using the probe is stopped.
 //
 
@@ -22,7 +22,7 @@ namespace anysoap_test {
 // RX callback that counts deliveries and keeps only the first capture_limit samples
 class RxProbe : public anysoap::RxCallbackIf {
 public:
-	void AnysoapRxCallback(int16_t* d, size_t n, int flags, long long timeNs) override
+	void anysoap_rx_callback(int16_t* d, size_t n, int flags, long long timeNs) override
 	{
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
@@ -39,7 +39,7 @@ public:
 		m_cv.notify_all();
 	}
 
-	void beginRun(size_t capture_limit = 0)
+	void begin_run(size_t capture_limit = 0)
 	{
 		std::lock_guard<std::mutex> lock(m_mtx);
 		m_head.clear();
@@ -48,7 +48,7 @@ public:
 		m_callbacks = 0;
 	}
 
-	bool waitForSamples(size_t n, std::chrono::milliseconds timeout)
+	bool wait_for_samples(size_t n, std::chrono::milliseconds timeout)
 	{
 		std::unique_lock<std::mutex> lock(m_mtx);
 		return m_cv.wait_for(lock, timeout, [&] { return m_samples >= n; });
@@ -57,8 +57,8 @@ public:
 	size_t samples() const { std::lock_guard<std::mutex> lock(m_mtx); return m_samples; }
 	size_t callbacks() const { std::lock_guard<std::mutex> lock(m_mtx); return m_callbacks; }
 	std::vector<int16_t> head() const { std::lock_guard<std::mutex> lock(m_mtx); return m_head; }
-	int lastFlags() const { std::lock_guard<std::mutex> lock(m_mtx); return m_last_flags; }
-	long long lastTimeNs() const { std::lock_guard<std::mutex> lock(m_mtx); return m_last_time_ns; }
+	int last_flags() const { std::lock_guard<std::mutex> lock(m_mtx); return m_last_flags; }
+	long long last_time_ns() const { std::lock_guard<std::mutex> lock(m_mtx); return m_last_time_ns; }
 
 private:
 	mutable std::mutex m_mtx;
@@ -76,9 +76,9 @@ class TxProbe : public anysoap::TxCallbackIf {
 public:
 	TxProbe(double f, double amp) : m_f(f), m_amp(amp) {}
 
-	size_t AnysoapTxCallback(int16_t* d, size_t n, int& flags, long long& timeNs) override
+	size_t anysoap_tx_callback(int16_t* d, size_t n, int& flags, long long& timeNs) override
 	{
-		makeTone(d, n, m_f, m_amp, m_phase);
+		make_tone(d, n, m_f, m_amp, m_phase);
 		{
 			std::lock_guard<std::mutex> lock(m_mtx);
 			m_samples += n;
@@ -90,21 +90,21 @@ public:
 		return n;
 	}
 
-	void setMetadata(int flags, long long timeNs)
+	void set_metadata(int flags, long long timeNs)
 	{
 		std::lock_guard<std::mutex> lock(m_mtx);
 		m_tx_flags = flags;
 		m_tx_time_ns = timeNs;
 	}
 
-	void beginRun()
+	void begin_run()
 	{
 		std::lock_guard<std::mutex> lock(m_mtx);
 		m_samples = 0;
 		m_calls = 0;
 	}
 
-	bool waitForSamples(size_t n, std::chrono::milliseconds timeout)
+	bool wait_for_samples(size_t n, std::chrono::milliseconds timeout)
 	{
 		std::unique_lock<std::mutex> lock(m_mtx);
 		return m_cv.wait_for(lock, timeout, [&] { return m_samples >= n; });
