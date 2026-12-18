@@ -1,0 +1,46 @@
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "support/Check.hpp"
+#include "support/TestSignal.hpp"
+
+using namespace anysoap_test;
+
+TEST(Filter_MeasureToneSelfTest,
+	"tests/support/TestSignal measure_tone (the measuring tool itself, no anysoap code)",
+	"amplitude and frequency of synthetic tones are recovered, including a tone 90 dB below a strong "
+	"one after int16 rounding, and an empty frequency reads near zero")
+{
+	const size_t n = 8192;
+
+	struct Tone { double f; double amp; };
+	const Tone tones[] = {{0.1234, 28000.0}, {-0.4321, 1000.0}, {0.0771, 10.0}};
+	for(const Tone& t : tones) {
+		set_context(cat("single tone f=", t.f, " amp=", t.amp, " -> expect amp within 0.2% + 0.02, freq within 1e-6"));
+		const std::vector<int16_t> iq = tone_vector(n, t.f, t.amp);
+		// start the search off to the side, to see it refine
+		const ToneMeasure m = measure_tone(iq.data(), n, t.f + 0.4 / n);
+		CHECK_NEAR(m.amp, t.amp, t.amp * 0.002 + 0.02);
+		CHECK_NEAR(m.freq, t.f, 1e-6);
+	}
+
+	// A strong tone plus a weak one, rounded to int16 the way a filter output would be
+	const double f1 = 0.2013;
+	const double f2 = -0.3171;
+	const double levels_db[] = {-60.0, -90.0};
+	for(double db : levels_db) {
+		const double a2 = 28000.0 * std::pow(10.0, db / 20.0);
+		set_context(cat("28000 at ", f1, " plus ", db, " dB (", a2, ") at ", f2, " -> expect weak tone within 15%"));
+		std::vector<int16_t> iq(n * 2);
+		for(size_t i = 0; i < n; i++) {
+			const double p1 = 2 * M_PI * f1 * i;
+			const double p2 = 2 * M_PI * f2 * i;
+			iq[2 * i] = static_cast<int16_t>(std::lround(28000.0 * std::cos(p1) + a2 * std::cos(p2)));
+			iq[2 * i + 1] = static_cast<int16_t>(std::lround(28000.0 * std::sin(p1) + a2 * std::sin(p2)));
+		}
+		CHECK_NEAR(measure_tone(iq.data(), n, f2).amp, a2, a2 * 0.15);
+		CHECK_NEAR(measure_tone(iq.data(), n, f1).amp, 28000.0, 28000.0 * 0.002);
+		CHECK_LE(measure_tone(iq.data(), n, 0.37).amp, 0.05); // nothing there: the noise floor
+	}
+}

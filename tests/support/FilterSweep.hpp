@@ -243,7 +243,7 @@ inline std::vector<AliasPoint> alias_points(const RxPlan& plan)
 		}
 	}
 
-	const double fractions[] = {-1.0, -0.9, -0.8, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 1.0};
+	const double fractions[] = {-1.0, -0.9, -0.8, -0.3, 0.0, 0.3, 0.8, 0.9, 1.0};
 	std::vector<AliasPoint> points;
 	for(const auto& z : zones) {
 		for(double fr : fractions) {
