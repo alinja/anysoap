@@ -29,6 +29,12 @@ constexpr double kPolyAliasDb = 65.0;
 // only this accurate. A result may miss its spec by this much and still pass.
 constexpr double kAliasAllowanceDb = 1.0;
 
+// Clipping check: a steady full-scale tone must come out linear, not wrapped or saturated. The same
+// tone at low level is scaled up and compared sample by sample; baseline rounding difference is <= 4 LSB.
+constexpr double kFullScaleAmp = 32767.0;
+constexpr double kClipRefAmp = 16383.0;
+constexpr double kClipToleranceLsb = 8.0;
+
 // N of UsableBw::InFsDivN
 inline int usable_bw_divisor(anysoap::UsableBw bw)
 {

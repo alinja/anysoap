@@ -75,9 +75,9 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 
 	std::vector<int16_t> linearCoeffs;
 	double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
-	double scale = 16384.0*2;
-	if(decimRatio > 2)
-		scale *= 2.0;
+	// Trim gain to not wrap output
+	const double headroom = 0.9985;
+	double scale = 16384.0*2*headroom;
 	const WindowType windowType = WindowType::Kaiser;
 	//const double kaiserBeta = 8.6; //90dB
 	//const double kaiserBeta = 7.86; //80dB
@@ -94,8 +94,6 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2, scale, windowType, kaiserBeta);
 		m_output_bit_shift = 15;
 	}
-	if(decimRatio > 2)
-		m_output_bit_shift +=1;
 	m_rounding_compensation = (1 << (m_output_bit_shift - 1));
 
 	if(linearCoeffs.size() % m_num_phases != 0) {
@@ -237,7 +235,7 @@ size_t PolyDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out)
 			acc_i = (acc_i + rounding_compensation) >> output_bit_shift;
 			acc_q = (acc_q + rounding_compensation) >> output_bit_shift;
 
-			//Coefficients guarantee that no overflow happens
+			//Accumulator cannot overflow, and the output cannot wrap for tones thanks to the headroom in the scale
 			iq_out[oidx*2]   = acc_i;
 			iq_out[oidx*2+1] = acc_q;
 			oidx++;

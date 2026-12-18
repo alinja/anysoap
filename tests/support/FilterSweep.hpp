@@ -422,6 +422,150 @@ inline void tx_images(double ratio)
 	CHECK_GE(worst, kPolyAliasDb - kAliasAllowanceDb);
 }
 
+// ---- clipping ----
+
+constexpr size_t kClipOut = 4096;
+
+// The same tone at low and full amplitude runs through identical timing and phase, so the scaled low-level
+// output is an exact linear reference. Wrap-around and hard saturation both differ from it.
+struct ClipCompare {
+	double max_diff = 0.0;
+	double max_predicted = 0.0;  // measured low-level amplitude scaled to full scale
+	double at_freq = 0.0;
+	size_t violations = 0;       // samples outside kClipToleranceLsb
+	size_t wrapped = 0;          // clearly wrapped samples
+};
+
+inline void clip_compare(const std::vector<int16_t>& full, const std::vector<int16_t>& ref, size_t skip, size_t n_out,
+	double f_out, ClipCompare& result)
+{
+	REQUIRE(full.size() / 2 >= skip + n_out);
+	REQUIRE(ref.size() / 2 >= skip + n_out);
+	const double scale = kFullScaleAmp / kClipRefAmp;
+	double ref_peak = 0.0;
+	for(size_t i = 0; i < n_out; i++) {
+		for(size_t ch = 0; ch < 2; ch++) {
+			const size_t k = 2 * (skip + i) + ch;
+			ref_peak = std::max(ref_peak, std::fabs(static_cast<double>(ref[k])));
+			const double diff = std::fabs(static_cast<double>(full[k]) - ref[k] * scale);
+			result.max_diff = std::max(result.max_diff, diff);
+			if(diff > kClipToleranceLsb) {
+				result.violations++;
+			}
+			if(diff > 1000.0) {
+				result.wrapped++;
+			}
+		}
+	}
+	const double predicted = ref_peak * scale;
+	if(predicted > result.max_predicted) {
+		result.max_predicted = predicted;
+		result.at_freq = f_out;
+	}
+}
+
+inline std::vector<int16_t> run_rx_clip_tone(const RxCase& c, const RxPlan& plan, double f_in, double amp, size_t skip,
+	size_t n_out)
+{
+	size_t k_in = static_cast<size_t>(std::ceil((skip + n_out + 16) * plan.ratio));
+	k_in = (k_in + kFilterBlock - 1) / kFilterBlock * kFilterBlock;
+	const std::vector<int16_t> input = tone_vector(k_in, f_in, amp);
+
+	uint32_t q28 = 0;
+	RxResult out = run_rx(input, kFilterBlock, [&](anysoap::RxThread& rx) { q28 = configure_rx(c, rx); });
+	REQUIRE_EQ(q28, plan.q28);
+
+	const size_t n = out.data.size() / 2;
+	REQUIRE(std::fabs(static_cast<double>(n) - k_in / plan.ratio) <= 4.0);
+	REQUIRE(n >= skip + n_out);
+	return out.data;
+}
+
+const double kClipFractions[] = {-1.0, -0.9, -0.8, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 1.0};
+
+inline void rx_clipping(const RxCase& c)
+{
+	const RxPlan plan = plan_for(c);
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * plan.ratio));
+	set_context(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect full-scale output within ",
+		fixed(kClipToleranceLsb, 1), " LSB of the scaled low-level run"));
+
+	ClipCompare r;
+	for(double fr : kClipFractions) {
+		const double g = fr * plan.edge;
+		const double f_in = g / plan.ratio;
+		const std::vector<int16_t> ref = run_rx_clip_tone(c, plan, f_in, kClipRefAmp, skip, kClipOut);
+		const std::vector<int16_t> full = run_rx_clip_tone(c, plan, f_in, kFullScaleAmp, skip, kClipOut);
+		clip_compare(full, ref, skip, kClipOut, g, r);
+		if(verbose()) {
+			pass(cat("out ", fixed(g, 4, true), " (in ", fixed(f_in, 5, true), "): max diff so far ",
+				fixed(r.max_diff, 1), " LSB"));
+		}
+	}
+	const bool ok = r.max_diff <= kClipToleranceLsb;
+	note(cat("[", c.name, "] R=", fixed(plan.ratio, 3), " usable +-", fixed(plan.edge, 4),
+		" of output rate: full-scale vs linear max diff ", fixed(r.max_diff, 1), " LSB (limit ",
+		fixed(kClipToleranceLsb, 1), "), ", r.violations, " samples out of spec, ", r.wrapped, " wrapped, predicted peak ",
+		fixed(r.max_predicted, 1), " (at out ", fixed(r.at_freq, 4, true), ")  ", ok ? "ok" : "FAIL"));
+	CHECK_LE(r.max_diff, kClipToleranceLsb);
+}
+
+inline double plan_tx_ratio(double ratio)
+{
+	anysoap::TxThread tx(kFilterBlock);
+	uint32_t q28 = 0;
+	{
+		QuietCout quiet;
+		q28 = tx.set_interpolation(ratio);
+	}
+	return tx_actual_ratio(q28);
+}
+
+inline std::vector<int16_t> run_tx_clip_tone(double ratio, double f_in, double amp, size_t skip, size_t n_out,
+	double& actual_ratio)
+{
+	const size_t target = skip + n_out + 64;
+	uint32_t q28 = 0;
+	TxSource source = TxSource::tone(f_in, amp);
+	TxResult out = run_tx(source, kFilterBlock, [&](anysoap::TxThread& tx) {
+		QuietCout quiet;
+		q28 = tx.set_interpolation(ratio);
+	}, target);
+	actual_ratio = tx_actual_ratio(q28);
+
+	REQUIRE(out.capture.size() / 2 >= skip + n_out);
+	return out.capture;
+}
+
+inline void tx_clipping(double ratio)
+{
+	const double planned = plan_tx_ratio(ratio);
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * planned));
+	set_context(cat("Interp ", fixed(ratio, 2), " (R=", fixed(planned, 3), ") -> expect full-scale output within ",
+		fixed(kClipToleranceLsb, 1), " LSB of the scaled low-level run"));
+
+	ClipCompare r;
+	double actual = 0.0;
+	for(double fr : kClipFractions) {
+		const double f_in = fr * kPolyUsableEdge;
+		double ref_ratio = 0.0;
+		const std::vector<int16_t> ref = run_tx_clip_tone(ratio, f_in, kClipRefAmp, skip, kClipOut, ref_ratio);
+		const std::vector<int16_t> full = run_tx_clip_tone(ratio, f_in, kFullScaleAmp, skip, kClipOut, actual);
+		REQUIRE(std::fabs(ref_ratio - actual) <= 1e-12 * actual);
+		clip_compare(full, ref, skip, kClipOut, f_in / actual, r);
+		if(verbose()) {
+			pass(cat("in ", fixed(f_in, 4, true), " (out ", fixed(f_in / actual, 5, true), "): max diff so far ",
+				fixed(r.max_diff, 1), " LSB"));
+		}
+	}
+	const bool ok = r.max_diff <= kClipToleranceLsb;
+	note(cat("[Interp ", fixed(ratio, 2), "] R=", fixed(actual, 3), " usable +-", fixed(kPolyUsableEdge, 3),
+		" of input rate: full-scale vs linear max diff ", fixed(r.max_diff, 1), " LSB (limit ",
+		fixed(kClipToleranceLsb, 1), "), ", r.violations, " samples out of spec, ", r.wrapped, " wrapped, predicted peak ",
+		fixed(r.max_predicted, 1), " (at out ", fixed(r.at_freq, 5, true), ")  ", ok ? "ok" : "FAIL"));
+	CHECK_LE(r.max_diff, kClipToleranceLsb);
+}
+
 }
 
 #endif // ANYSOAP_TEST_FILTER_SWEEP_HPP

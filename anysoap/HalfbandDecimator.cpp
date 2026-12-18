@@ -58,36 +58,40 @@ HalfbandDecimator::HalfbandDecimator(HbMode mode)
 	set_mode(mode);
 }
 
+// The coefficients below are the designs above scaled down by 0.1-0.2% and re-tuned by hand, so that the peak gain
+// of every stage is below 0.9995 (-0.004 dB) at any frequency. Nothing saturates, so a full-scale tone would
+// otherwise wrap on the ripple peaks. Keep the peak gain (and the alias rejection of the 3-tap ones, which
+// depends on center - 2*side) when retuning, see Filter_Rx_Clipping_* tests.
 void HalfbandDecimator::set_mode(HbMode mode)
 {
 	switch(mode) {
 	case HbMode::InFsDiv64_Att70dB:
-		m_filter = {16384, 8197};
+		m_filter = {16367, 8188};
 		m_mode = 3;
 		m_taps = 3;
 		break;
 	case HbMode::InFsDiv32_Att55dB:
-		m_filter = {16384, 8208};
+		m_filter = {16356, 8198};
 		m_mode = 3;
 		m_taps = 3;
 		break;
 	case HbMode::InFsDiv16_Att85dB:
-		m_filter = {16385, 9245, 0,  -1053};
+		m_filter = {16375, 9240, 0,  -1053};
 		m_mode = 7;
 		m_taps = 7;
 		break;
 	case HbMode::InFsDiv8_Att65dB:
-		m_filter = {16384, 9333, 0,  -1151};
+		m_filter = {16363, 9321, 0,  -1149};
 		m_mode = 7;
 		m_taps = 7;
 		break;
 	case HbMode::InFsDiv4_Att70dB:
-		m_filter = {16384, 10006, 0,  -2370, 0, 674, 0, -122};
+		m_filter = {16371, 9998, 0,  -2367, 0, 673, 0, -122};
 		m_mode = 15;
 		m_taps = 15;
 		break;
 	default:
-		m_filter = {16384, 9333, 0,  -1151};
+		m_filter = {16363, 9321, 0,  -1149};
 		m_mode = 7;
 		m_taps = 7;
 	}
@@ -178,8 +182,8 @@ size_t HalfbandDecimator::process_block_3tap(int16_t* iq_in, size_t n, int16_t* 
 
 			sI =  m_ring_buffer_i [(m_ring_wridx + 1)];
 			sQ =  m_ring_buffer_q[(m_ring_wridx + 1)];
-			acc_i += static_cast<int32_t>(sI) * 16384;
-			acc_q += static_cast<int32_t>(sQ) * 16384;
+			acc_i += static_cast<int32_t>(sI) * filt[0];
+			acc_q += static_cast<int32_t>(sQ) * filt[0];
 			sI =  m_ring_buffer_i [(m_ring_wridx + 0)];
 			sQ =  m_ring_buffer_q[(m_ring_wridx + 0)];
 			sI += m_ring_buffer_i [(m_ring_wridx + 2)];
@@ -225,8 +229,8 @@ size_t HalfbandDecimator::process_block_3tapb(int16_t* iq_in, size_t n, int16_t*
 
 			sI =  m_prev_i1;
 			sQ =  m_prev_q1;
-			acc_i += static_cast<int32_t>(sI) * 16384;
-			acc_q += static_cast<int32_t>(sQ) * 16384;
+			acc_i += static_cast<int32_t>(sI) * filt[0];
+			acc_q += static_cast<int32_t>(sQ) * filt[0];
 			sI =  sample_i;
 			sQ =  sample_q;
 			sI += m_prev_i2;

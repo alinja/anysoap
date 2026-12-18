@@ -74,7 +74,8 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 
 	std::vector<int16_t> linearCoeffs;
 	m_interp_ratio_q28 = 0x40000000;
-	double scale = 16384.0*2;
+	const double headroom = 0.9985;
+	double scale = 16384.0*2*headroom;
 	const WindowType windowType = WindowType::Kaiser;
 	//const double kaiserBeta = 8.6; //90dB
 	//const double kaiserBeta = 7.86; //80dB

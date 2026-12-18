@@ -39,7 +39,7 @@ private:
 	size_t m_phase_mask;
 	size_t m_taps_per_phase;
 	int m_output_bit_shift;
-	int16_t m_rounding_compensation;
+	int32_t m_rounding_compensation;
 
 	//std::vector<std::vector<int16_t>> mSubFilters;
 	size_t m_phase_slot_addr_shift;
