@@ -74,17 +74,21 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 
 	std::vector<int16_t> linearCoeffs;
 	m_interp_ratio_q28 = 0x40000000;
-	//double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
+	double scale = 16384.0*2;
+	const WindowType windowType = WindowType::Kaiser;
+	//const double kaiserBeta = 8.6; //90dB
+	//const double kaiserBeta = 7.86; //80dB
+	const double kaiserBeta = 6.2; //65dB
 	int mode = 1; // TODO(dsp): interface for fine-tuning the filter
 	if(mode) {
-		double cutoff = 0.963;
-		size_t tapsPerPhase = 32;  // 85% output BW, ~80dB stopband attn
-		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2);
+		double cutoff = 0.982;
+		size_t tapsPerPhase = 24;  // 85% input BW, ~65dB image attn
+		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2, scale, windowType, kaiserBeta);
 		m_output_bit_shift = 15;
 	} else {
 		double cutoff = 0.8;
-		size_t tapsPerPhase = 12; // 70% outputBW, ~75dB stopband attn
-		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2);
+		size_t tapsPerPhase = 12; // 70% input BW, ~65dB image attn
+		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2, scale, windowType, kaiserBeta);
 		m_output_bit_shift = 15;
 	}
 	m_rounding_compensation = (1 << (m_output_bit_shift - 1));
@@ -137,7 +141,12 @@ void PolyInterpolator::tune_decimation_ratio(uint32_t decimationRatio_q28)
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
 
-std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio) {
+std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,
+	WindowType windowType, double kaiserBeta) {
+	if(windowType == WindowType::Kaiser && (!std::isfinite(kaiserBeta) || kaiserBeta < 0.0)) {
+		throw std::invalid_argument("PolyInterpolator::generate_polyphase_coeffs: kaiserBeta invalid");
+	}
+
 	size_t numTaps = numPhases * tapsPerPhase;
 	std::vector<double> protoCoeffs(numTaps, 0.0);
 	
@@ -156,20 +165,24 @@ std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhase
 		}
 		
 		// Windowing
-		//double window = 0.54 - 0.46 * std::cos(2.0 * M_PI * static_cast<double>(i) / m);
-		//Blackman
-		double window = 0.42 - 0.50 * std::cos(2.0 * M_PI * static_cast<double>(i) / m) + 0.08 * std::cos(4.0 * M_PI * static_cast<double>(i) / m);
-		//window = 1;
+		double window = 0.0;
+		switch(windowType) {
+		case WindowType::Blackman:
+			window = 0.42 - 0.50 * std::cos(2.0 * M_PI * static_cast<double>(i) / m) + 0.08 * std::cos(4.0 * M_PI * static_cast<double>(i) / m);
+			break;
+		case WindowType::Kaiser:
+			window = kaiser_window(i, numTaps, kaiserBeta);
+			break;
+		}
 		protoCoeffs[i] = sincVal * window;
-		//protoCoeffs[i] = window;
 		sum += protoCoeffs[i];
 	}
 
-	double normFactor = static_cast<double>(numPhases) / sum * 16384.0*2;
+	double normFactor = static_cast<double>(numPhases) / sum * scale;
 	//double maxVal = 0.0;
 	std::vector<int16_t> linearCoeffs(numTaps, 0);
 	for(size_t i = 0; i < numTaps; ++i) {
-		linearCoeffs[i] = protoCoeffs[i] * normFactor;
+		linearCoeffs[i] = round(protoCoeffs[i] * normFactor);
 		//protoCoeffs[i] *= normFactor;
 		//if(std::abs(protoCoeffs[i]) > maxVal) {
 		//	maxVal = std::abs(protoCoeffs[i]);

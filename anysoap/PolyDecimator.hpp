@@ -19,11 +19,14 @@ namespace anysoap {
 
 class PolyDecimator {
 public:
+	enum class WindowType {	Blackman, Kaiser };
+
 	PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits=8);
 
 	void tune_decimation_ratio(uint32_t decimationRatio_q28);
 
-	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio);
+	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,
+		WindowType windowType = WindowType::Blackman, double kaiserBeta = 8.6);
 
 	size_t process_block(int16_t* iq_in, size_t n, int16_t* iq_out);
 

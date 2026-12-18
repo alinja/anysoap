@@ -1,7 +1,41 @@
 #ifndef ANYSOAP_UTILS_HPP
 #define ANYSOAP_UTILS_HPP
+#include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <fstream>
+
+static inline double bessel_i0(double x)
+{
+	double sum = 1.0;
+	double term = 1.0;
+	double y = 0.25 * x * x;
+
+	for(int k = 1; k < 100; ++k) {
+		term *= y / (static_cast<double>(k) * k);
+		sum += term;
+		if(term < sum * 1e-16) {
+			break;
+		}
+	}
+
+	return sum;
+}
+
+static inline double kaiser_window(size_t index, size_t numTaps, double beta)
+{
+	if(numTaps <= 1) {
+		return 1.0;
+	}
+
+	double x = 2.0 * static_cast<double>(index) / static_cast<double>(numTaps - 1) - 1.0;
+	double radicand = 1.0 - x * x;
+	if(radicand < 0.0) {
+		radicand = 0.0;
+	}
+
+	return bessel_i0(beta * std::sqrt(radicand)) / bessel_i0(beta);
+}
 
 static inline int ceil_log2(int val) {
 	int shifts = 0;

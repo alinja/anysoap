@@ -243,9 +243,10 @@ inline std::vector<AliasPoint> alias_points(const RxPlan& plan)
 		}
 	}
 
+	const double fractions[] = {-1.0, -0.9, -0.8, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 1.0};
 	std::vector<AliasPoint> points;
 	for(const auto& z : zones) {
-		for(double fr : {-1.0, -0.5, 0.5, 1.0}) {
+		for(double fr : fractions) {
 			const double g = fr * plan.edge;
 			const double f_mid = plan.has_poly ? (z.first + g) / plan.poly : g;
 			if(std::fabs(f_mid) > 0.499) {

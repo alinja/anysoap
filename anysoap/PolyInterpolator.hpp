@@ -12,19 +12,22 @@
 // picking the needed samples - but only the needed output samples are calculated.
 //
 // The rate is given as a q28 output/input ratio, i.e. 0.5 is set as 0x08000000 and doubles the
-// sample rate. The filter is calculated automatically for 85% of the output bandwidth with about
-// 80 dB image attenuation.
+// sample rate. The filter is calculated automatically for 85% of the input bandwidth with about
+// 65 dB image attenuation.
 //
 
 namespace anysoap {
 
 class PolyInterpolator {
 public:
+	enum class WindowType {	Blackman, Kaiser };
+
 	PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBits=8);
 
 	void tune_decimation_ratio(uint32_t decimationRatio_q28);
 
-	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio);
+	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,
+		WindowType windowType = WindowType::Blackman, double kaiserBeta = 8.6);
 
 	size_t process_block(int16_t* iq_in, size_t n, int16_t* iq_out);
 

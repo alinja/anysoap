@@ -131,6 +131,7 @@ public:
 	virtual void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs);
 };
 
+// This callback is called from RX thread, with locks released
 void TestRxHandler::anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs)
 {
 	(void)flags;
@@ -190,26 +191,38 @@ int main(int argc, char *argv[])
 		gDecim = new anysoap::PolyDecimator(0x60000000, 1);
 		TestRxHandler rxCallBack = TestRxHandler();
 
-		// audio output
+		// Audio output
 		gAlsa = new AlsaThread("default", 48000, 2);
 
 		// Soapy device settings
 		anysoap::Soapy sdr = anysoap::Soapy(" ");
+		
+		// First choose center freq and analog BW so that desired signal fits in +/-BW/2
 		sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
-		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
 		sdr.locked()->setBandwidth(SOAPY_SDR_RX, 0, 0.5e6);
+		
+		// Choose samplerate so high that analog filter attenuates aliases by a desired amount (see your chip specs)
+		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);   // 2. choose sample rate
+		
+		// Choose gain so that anything from analog BW doesn't clip at ADC
 		sdr.locked()->setGain(SOAPY_SDR_RX, 0, 85.0);
 
+		// Setup the Soapy stream level
 		SoapySDR::Kwargs streamArgs;
 		streamArgs["latency"] = "1.0";
 		sdr.setup_rx(streamArgs);
 
+		// Create a receiver thread that will start calling callback when samples arrive
 		anysoap::RxThread rx = anysoap::RxThread(1024*16);
 		//rx.set_compensator();
 		rx.set_frequency_shift(offtune_khz*1000.0/fs);
+		
+		// Setup decimation from SDR sample rate to fixed multiple of audio sample rate
 		rx.set_decimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16); 
 		rx.start(&sdr, &rxCallBack);
 
+		// Start audio output thread after a delay, assuming callback has pushed already
+		// enough audio samples to the buffer
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		if(!gAlsa->start()) {
 			throw std::runtime_error("Alsa start failed");
@@ -217,7 +230,6 @@ int main(int argc, char *argv[])
 		}
 
 		// Wait for Ctrl-C and stop data flow
-		//std::this_thread::sleep_for(std::chrono::milliseconds(3000));
 		while(!g_stop) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		}
