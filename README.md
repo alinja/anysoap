@@ -1,0 +1,79 @@
+# Anysoap SDR - adapt any SoapySDR device for any sample rate
+
+Wrapper for soapysdr devices that provides arbitrary fractional resampling to wanted sample rate even if device only has coarsely selectable samplerates.
+
+Goals:
+
+* Easy to use
+* Portable code, optimized for ddr integer fast mul atithmetics (raspberry/pc)
+* Relatively modern C++17
+* Professional quality resampling with explicit usable bandwidth and alias attenuation specs
+* Both tx and rx with efficient halfband and polyphase filtering
+* Anysoap is still work in progress, so API might change
+
+## Build
+
+Install dependencies:
+
+```sh
+sudo apt install libsoapysdr-dev
+sudo apt install libasound2-dev libfftw3-dev
+```
+
+Anysoap library itself needs only soapy, but the built examples use alsa and fftw3.
+
+```sh
+mkdir build
+cd build
+cmake ..
+make && ./app/anysoap_radio
+```
+
+## Use in your code
+
+Add the folder anysoap/ in your project.
+
+Create device object and configure using the normal Soapy interface but via locked access:
+
+```cpp
+anysoap::Soapy sdr = anysoap::Soapy(" ");
+sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
+sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
+
+SoapySDR::Kwargs streamArgs;
+sdr.setup_rx(streamArgs);
+```
+
+Create RX thread object and configure decimation. Here we create a stream with 1/16 usable bandwidth, with default 65 dB alias attenuation:
+
+```cpp
+anysoap::RxThread rx = anysoap::RxThread();
+rx.set_decimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16);
+rx.start(&sdr, &rxCallBack);
+```
+
+The Callback object will receive calls in the RX thread. See example designs in app/ for more complete example.
+
+Transmit direction is stille wip.
+
+## Tests
+
+Automatic tests are available that verifies the basic setup flow and filter properties: passband, alias attenuation, clipping etc. No hardware is needed for the tests.
+
+To run tests, use for example following commands in build dir:
+
+```sh
+make && ctest
+make && ./tests/anysoap_tests
+make && ./tests/anysoap_tests Filter_Rx_Passband_Polyphase Filter_Rx_AliasRejection_Polyphase
+```
+
+## TODO
+
+Add case if you want new features:
+
+* tx interface
+* dc cancel /iq offset
+* multichannel
+* downconversion (frequency translation)
+* multiple outputs from single capture?
