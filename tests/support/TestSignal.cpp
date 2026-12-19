@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <stdexcept>
 
 #include "TestSignal.hpp"
 
@@ -137,6 +138,149 @@ ToneMeasure measure_tone(const int16_t* iq, size_t n, double f, double search_bi
 		}
 	}
 	return y1 > y2 ? ToneMeasure{y1, x1} : ToneMeasure{y2, x2};
+}
+
+// (1/n) * sum x[i] * exp(-j*2*pi*f*i), with the oscillator as a recurrence like correlate()
+static std::complex<double> correlate_complex(const int16_t* iq, size_t n, double f)
+{
+	const double c = std::cos(2 * M_PI * f);
+	const double s = -std::sin(2 * M_PI * f);
+	double rr = 1.0;
+	double ri = 0.0;
+	double acc_r = 0.0;
+	double acc_i = 0.0;
+	for(size_t i = 0; i < n; i++) {
+		const double xr = iq[2 * i];
+		const double xi = iq[2 * i + 1];
+		acc_r += xr * rr - xi * ri;
+		acc_i += xr * ri + xi * rr;
+		const double nr = rr * c - ri * s;
+		ri = rr * s + ri * c;
+		rr = nr;
+		if((i & 1023) == 1023) {
+			const double norm = 1.0 / std::sqrt(rr * rr + ri * ri);
+			rr *= norm;
+			ri *= norm;
+		}
+	}
+	return std::complex<double>(acc_r / n, acc_i / n);
+}
+
+// Minimizes the least-squares residual power of a single complex tone around f0
+static double refine_tone_freq(const int16_t* iq, size_t n, double f0, double search_bins, double total_power)
+{
+	if(search_bins <= 0.0) {
+		return f0;
+	}
+	const double phi = 0.5 * (std::sqrt(5.0) - 1.0);
+	double lo = f0 - search_bins / n;
+	double hi = f0 + search_bins / n;
+	auto residual_power = [&](double f) {
+		const std::complex<double> a = correlate_complex(iq, n, f);
+		return std::max(0.0, total_power - std::norm(a));
+	};
+	double x1 = hi - phi * (hi - lo);
+	double x2 = lo + phi * (hi - lo);
+	double y1 = residual_power(x1);
+	double y2 = residual_power(x2);
+	for(int it = 0; it < 30; it++) {
+		if(y1 < y2) {
+			hi = x2;
+			x2 = x1;
+			y2 = y1;
+			x1 = hi - phi * (hi - lo);
+			y1 = residual_power(x1);
+		} else {
+			lo = x1;
+			x1 = x2;
+			y1 = y2;
+			x2 = lo + phi * (hi - lo);
+			y2 = residual_power(x2);
+		}
+	}
+	return y1 < y2 ? x1 : x2;
+}
+
+// In-place forward radix-2 FFT
+static void fft(std::vector<std::complex<double>>& a)
+{
+	const size_t n = a.size();
+	for(size_t i = 1, j = 0; i < n; i++) {
+		size_t bit = n >> 1;
+		for(; j & bit; bit >>= 1) {
+			j ^= bit;
+		}
+		j ^= bit;
+		if(i < j) {
+			std::swap(a[i], a[j]);
+		}
+	}
+	for(size_t len = 2; len <= n; len <<= 1) {
+		const double ang = -2.0 * M_PI / static_cast<double>(len);
+		const std::complex<double> wlen(std::cos(ang), std::sin(ang));
+		for(size_t i = 0; i < n; i += len) {
+			std::complex<double> w(1.0, 0.0);
+			for(size_t j = 0; j < len / 2; j++) {
+				const std::complex<double> u = a[i + j];
+				const std::complex<double> v = a[i + j + len / 2] * w;
+				a[i + j] = u + v;
+				a[i + j + len / 2] = u - v;
+				w *= wlen;
+			}
+		}
+	}
+}
+
+SinadMeasure measure_sinad(const int16_t* iq, size_t n, double f, double band_edge, double search_bins)
+{
+	if(n == 0 || (n & (n - 1)) != 0) {
+		throw std::invalid_argument("measure_sinad: n must be a power of two");
+	}
+	if(!(band_edge > 0.0) || band_edge >= 0.5) {
+		throw std::invalid_argument("measure_sinad: band_edge must be in (0, 0.5)");
+	}
+	const ToneMeasure coarse = measure_tone(iq, n, f, search_bins);
+	const double total_rms = rms(iq, n);
+	const double f_refined = refine_tone_freq(iq, n, coarse.freq, search_bins, total_rms * total_rms);
+	const std::complex<double> amp = correlate_complex(iq, n, f_refined);
+
+	std::vector<std::complex<double>> residual(n);
+	const double c = std::cos(2 * M_PI * f_refined);
+	const double s = std::sin(2 * M_PI * f_refined);
+	double rr = 1.0;
+	double ri = 0.0;
+	double wsum2 = 0.0;
+	for(size_t i = 0; i < n; i++) {
+		const std::complex<double> z(iq[2 * i], iq[2 * i + 1]);
+		const std::complex<double> predicted(amp.real() * rr - amp.imag() * ri,
+			amp.real() * ri + amp.imag() * rr);
+		const double w = 0.5 - 0.5 * std::cos(2 * M_PI * (i + 0.5) / n);
+		residual[i] = (z - predicted) * w;
+		wsum2 += w * w;
+		const double nr = rr * c - ri * s;
+		ri = rr * s + ri * c;
+		rr = nr;
+		if((i & 1023) == 1023) {
+			const double norm = 1.0 / std::sqrt(rr * rr + ri * ri);
+			rr *= norm;
+			ri *= norm;
+		}
+	}
+	fft(residual);
+
+	double noise_power = 0.0;
+	for(size_t k = 0; k < n; k++) {
+		const double fbin = (k <= n / 2) ? static_cast<double>(k) / n : (static_cast<double>(k) - n) / n;
+		if(std::fabs(fbin) <= band_edge) {
+			noise_power += std::norm(residual[k]);
+		}
+	}
+	noise_power /= static_cast<double>(n) * wsum2;
+
+	const double amp_abs = std::abs(amp);
+	const double noise_rms = std::sqrt(std::max(noise_power, 0.0));
+	const double snr_db = 20.0 * std::log10(amp_abs / std::max(noise_rms, 1e-12));
+	return SinadMeasure{amp_abs, f_refined, noise_rms, snr_db};
 }
 
 double to_db(double amplitude_ratio)

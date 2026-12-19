@@ -44,3 +44,45 @@ TEST(Filter_MeasureToneSelfTest,
 		CHECK_LE(measure_tone(iq.data(), n, 0.37).amp, 0.05); // nothing there: the noise floor
 	}
 }
+
+static std::vector<int16_t> two_tone_vector(size_t n, double f1, double a1, double f2, double a2)
+{
+	std::vector<int16_t> iq(n * 2);
+	for(size_t i = 0; i < n; i++) {
+		const double p1 = 2 * M_PI * f1 * i;
+		const double p2 = 2 * M_PI * f2 * i;
+		iq[2 * i] = static_cast<int16_t>(std::lround(a1 * std::cos(p1) + a2 * std::cos(p2)));
+		iq[2 * i + 1] = static_cast<int16_t>(std::lround(a1 * std::sin(p1) + a2 * std::sin(p2)));
+	}
+	return iq;
+}
+
+TEST(Filter_MeasureSinadSelfTest,
+	"tests/support/TestSignal measure_sinad (the measuring tool itself, no anysoap code)",
+	"in-band SNR recovers a known spur level, ignores a strong out-of-band tone, and reads the "
+	"quantization floor for a clean full-scale tone")
+{
+	const size_t n = 8192;
+
+	set_context("clean full-scale tone at 0.1234, band +-0.425 -> expect the int16 quantization floor");
+	{
+		const std::vector<int16_t> iq = tone_vector(n, 0.1234, 32767.0);
+		const SinadMeasure m = measure_sinad(iq.data(), n, 0.1234, 0.425);
+		CHECK_NEAR(m.amp, 32767.0, 32767.0 * 0.002);
+		CHECK_GE(m.snr_db, 90.0);
+	}
+
+	set_context("20000 at 0.1234 plus -80 dBc at -0.31, band +-0.425 -> expect about 80 dB");
+	{
+		const std::vector<int16_t> iq = two_tone_vector(n, 0.1234, 20000.0, -0.31, 2.0);
+		const SinadMeasure m = measure_sinad(iq.data(), n, 0.1234, 0.425);
+		CHECK_NEAR(m.snr_db, 80.0, 2.0);
+	}
+
+	set_context("20000 at 0.1 plus -20 dBc at 0.45, band +-0.2 -> expect the quantization floor");
+	{
+		const std::vector<int16_t> iq = two_tone_vector(n, 0.1, 20000.0, 0.45, 2000.0);
+		const SinadMeasure m = measure_sinad(iq.data(), n, 0.1, 0.2);
+		CHECK_GE(m.snr_db, 90.0);
+	}
+}

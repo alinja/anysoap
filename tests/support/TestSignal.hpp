@@ -40,6 +40,19 @@ struct ToneMeasure {
 // tones further than a few bins away do not leak into the result.
 ToneMeasure measure_tone(const int16_t* iq, size_t n, double f, double search_bins = 0.5);
 
+struct SinadMeasure {
+	double amp;       // amplitude of the fitted complex tone, in the units of the samples
+	double freq;      // frequency of the fitted tone, cycles/sample
+	double noise_rms; // RMS of everything else within +-band_edge, in the units of the samples
+	double snr_db;    // 20*log10(amp / noise_rms)
+};
+
+// In-band SNR (signal to noise and distortion) of the complex tone near f (cycles/sample) in n samples.
+// The tone is fitted and removed in the time domain, then the power of the rest within +-band_edge is
+// measured with a Hann-windowed FFT. The result includes int16 quantization, spurs and harmonics, not
+// just white noise. n must be a power of two and band_edge must be in (0, 0.5).
+SinadMeasure measure_sinad(const int16_t* iq, size_t n, double f, double band_edge, double search_bins = 0.5);
+
 // 20*log10 of an amplitude ratio
 double to_db(double amplitude_ratio);
 

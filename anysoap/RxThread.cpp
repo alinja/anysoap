@@ -198,7 +198,12 @@ void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
 	//m_dec_poly1 = new PolyDecimator(0x40000000,1);
 	m_test0=0;
 	if( decimationRatio_q28 != 0) {
-		m_dec_poly0 = new PolyDecimator(decimationRatio_q28, 8); //2^8 = 60dB sin at nyquist
+		int phase_bits = 8;
+		if(decimationRatio_q28<0x60000000)
+			phase_bits = 10;
+		if(decimationRatio_q28<0x1c000000)
+			phase_bits = 11;
+		m_dec_poly0 = new PolyDecimator(decimationRatio_q28, phase_bits); //2^8 = 60dB sin at nyquist
 		//m_test0 = new PolyInterpolator(0x0f000570, 8); // TODO(rx): second polyphase stage
 	}
 	m_decimation_ratio_q28 = decimationRatio_q28;

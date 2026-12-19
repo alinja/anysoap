@@ -35,6 +35,18 @@ constexpr double kFullScaleAmp = 32767.0;
 constexpr double kClipRefAmp = 16383.0;
 constexpr double kClipToleranceLsb = 8.0;
 
+// In-band SNR (signal to noise and distortion) for a steady full-scale tone, measured at the band
+// edge, half and quarter of the usable band. The residual after removing the tone includes int16
+// input quantization, filter rounding, phase-selection spurs and int16 output quantization.
+//
+// The halfband chain and the combined auto pipe are held to 90 dB; the polyphase decimator is held
+// to the 65 dB alias spec. The polyphase decimator currently uses 8 phase bits (RxThread.cpp:
+// "2^8 = 60dB sin at nyquist"), so several polyphase and auto cases fail these limits for now. See
+// the measured worst per family in the filter SNR tests' notes.
+constexpr double kSnrLimitDbHalfband = 90.0;
+constexpr double kSnrLimitDbPoly = 65.0;
+constexpr double kSnrLimitDbAuto = 90.0;
+
 // N of UsableBw::InFsDivN
 inline int usable_bw_divisor(anysoap::UsableBw bw)
 {

@@ -13,6 +13,7 @@ add_executable(anysoap_tests
 	test_filter_rx_passband.cpp
 	test_filter_rx_stopband.cpp
 	test_filter_rx_clipping.cpp
+	test_filter_rx_snr.cpp
 	test_filter_tx_passband.cpp
 	test_filter_tx_stopband.cpp
 	test_filter_tx_clipping.cpp
@@ -32,13 +33,17 @@ add_test(NAME anysoap_tx COMMAND anysoap_tests "Tx_*")
 add_test(NAME anysoap_lifecycle COMMAND anysoap_tests "Lifecycle_*")
 add_test(NAME anysoap_usage COMMAND anysoap_tests "Usage_*")
 add_test(NAME anysoap_filter_measure COMMAND anysoap_tests --timeout 120 "Filter_MeasureToneSelfTest")
+add_test(NAME anysoap_filter_measure_sinad COMMAND anysoap_tests --timeout 120 "Filter_MeasureSinadSelfTest")
 # Filter sweeps run many tones per configuration, so each gets a longer per-test limit
 add_test(NAME anysoap_filter_rx_passband COMMAND anysoap_tests --timeout 120 "Filter_Rx_Passband_*")
 add_test(NAME anysoap_filter_rx_stopband COMMAND anysoap_tests --timeout 120 "Filter_Rx_AliasRejection_*")
 add_test(NAME anysoap_filter_rx_clipping COMMAND anysoap_tests --timeout 120 "Filter_Rx_Clipping_*")
+add_test(NAME anysoap_filter_rx_snr COMMAND anysoap_tests --timeout 120 "Filter_Rx_Snr_*")
 add_test(NAME anysoap_filter_tx_passband COMMAND anysoap_tests --timeout 120 "Filter_Tx_Passband")
 add_test(NAME anysoap_filter_tx_stopband COMMAND anysoap_tests --timeout 120 "Filter_Tx_ImageRejection")
 add_test(NAME anysoap_filter_tx_clipping COMMAND anysoap_tests --timeout 120 "Filter_Tx_Clipping")
-set_tests_properties(anysoap_rx anysoap_tx anysoap_lifecycle anysoap_usage anysoap_filter_measure PROPERTIES TIMEOUT 120)
+set_tests_properties(anysoap_rx anysoap_tx anysoap_lifecycle anysoap_usage anysoap_filter_measure
+	anysoap_filter_measure_sinad PROPERTIES TIMEOUT 120)
 set_tests_properties(anysoap_filter_rx_passband anysoap_filter_rx_stopband anysoap_filter_rx_clipping
-	anysoap_filter_tx_passband anysoap_filter_tx_stopband anysoap_filter_tx_clipping PROPERTIES TIMEOUT 600)
+	anysoap_filter_rx_snr anysoap_filter_tx_passband anysoap_filter_tx_stopband anysoap_filter_tx_clipping
+	PROPERTIES TIMEOUT 600)

@@ -566,6 +566,63 @@ inline void tx_clipping(double ratio)
 	CHECK_LE(r.max_diff, kClipToleranceLsb);
 }
 
+// ---- SNR ----
+
+constexpr size_t kSnrOut = 8192;
+constexpr double kSnrToneAmp = 32767.0; // full scale: the clipping test guarantees no wrap
+
+// Edge, half and quarter of the usable band, both signs. The edge is the worst case for the
+// polyphase phase selection, whose error grows with frequency.
+const double kSnrFractions[] = {-1.0, -0.5, -0.25, 0.25, 0.5, 1.0};
+
+inline std::vector<int16_t> run_rx_snr_tone(const RxCase& c, const RxPlan& plan, double f_in, size_t skip, size_t n_out)
+{
+	size_t k_in = static_cast<size_t>(std::ceil((skip + n_out + 16) * plan.ratio));
+	k_in = (k_in + kFilterBlock - 1) / kFilterBlock * kFilterBlock;
+	const std::vector<int16_t> input = tone_vector(k_in, f_in, kSnrToneAmp);
+
+	uint32_t q28 = 0;
+	RxResult out = run_rx(input, kFilterBlock, [&](anysoap::RxThread& rx) { q28 = configure_rx(c, rx); });
+	REQUIRE_EQ(q28, plan.q28);
+
+	const size_t n = out.data.size() / 2;
+	REQUIRE(std::fabs(static_cast<double>(n) - k_in / plan.ratio) <= 4.0);
+	REQUIRE(n >= skip + n_out);
+	return out.data;
+}
+
+inline void rx_snr(const RxCase& c, double limit_db)
+{
+	const RxPlan plan = plan_for(c);
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * plan.ratio));
+	set_context(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect in-band SNR at least ", fixed(limit_db, 0),
+		" dB at edge, half and quarter of the usable band"));
+
+	double worst = 1e9;
+	double worst_f = 0.0;
+	double worst_noise = 0.0;
+	for(double fr : kSnrFractions) {
+		const double g = fr * plan.edge;
+		const double f_in = g / plan.ratio;
+		const std::vector<int16_t> out = run_rx_snr_tone(c, plan, f_in, skip, kSnrOut);
+		const SinadMeasure m = measure_sinad(out.data() + 2 * skip, kSnrOut, g, plan.edge);
+		if(verbose()) {
+			pass(cat("out ", fixed(g, 4, true), " (in ", fixed(f_in, 5, true), "): SNR ", fixed(m.snr_db, 1),
+				" dB, noise ", fixed(m.noise_rms, 2), " LSB RMS"));
+		}
+		if(m.snr_db < worst) {
+			worst = m.snr_db;
+			worst_f = g;
+			worst_noise = m.noise_rms;
+		}
+	}
+	const bool ok = worst >= limit_db;
+	note(cat("[", c.name, "] R=", fixed(plan.ratio, 3), " usable +-", fixed(plan.edge, 4),
+		" of output rate: worst in-band SNR ", fixed(worst, 1), " dB at out ", fixed(worst_f, 4, true),
+		" (noise ", fixed(worst_noise, 2), " LSB RMS), limit >= ", fixed(limit_db, 0), "  ", ok ? "ok" : "FAIL"));
+	CHECK_GE(worst, limit_db);
+}
+
 }
 
 #endif // ANYSOAP_TEST_FILTER_SWEEP_HPP
