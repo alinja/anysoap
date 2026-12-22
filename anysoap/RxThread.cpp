@@ -252,85 +252,39 @@ uint32_t RxThread::set_decimation(double ratio, UsableBw bw, BwSpec spec)
 	if(!std::isfinite(ratio) || ratio < 1.0)
 		throw std::runtime_error("RxThread::set_decimation: invalid polyphase ratio");
 
-	// Using Half-band filters don't help much for cpu usage in practice,
-	// so add them only to support large ratios without excessively long poly filter
+	// Transfer factors of 2 into halfband stages while the residual is still above
+	// the preferred single-stage ratio, up to what this bandwidth supports.
 	double ratio_poly = ratio;
-	double ratio_poly_max = 8.0;
 	int hb_ratio = 1;
-	for(int i=0; i<4; i++) {
-		if(ratio_poly > ratio_poly_max) {
-			hb_ratio *= 2;
-			ratio_poly /= 2;
-		}
+	const int max_hb_ratio = max_halfband_ratio_for_bw(bw);
+	while(ratio_poly > 8.0 && hb_ratio < max_hb_ratio) {
+		hb_ratio *= 2;
+		ratio_poly /= 2.0;
 	}
 
-	int max_hb_ratio = max_halfband_ratio_for_bw(bw);
-	if(hb_ratio > max_hb_ratio) {
-		hb_ratio = max_hb_ratio;
-		ratio_poly = ratio / hb_ratio;
-	}
-
-	uint32_t poly1_decimation_ratio_q28 = 0;
-	uint32_t poly0_decimation_ratio_q28 = 0;
-	bool two_stage = false;
+	// If still too large for poly0, transfer the largest integer factor <= 15
+	// that leaves poly0 at least 1.5 into the integer poly1 stage.
+	int poly1_ratio = 0;
 	if(ratio_poly > 15.0) {
-		if(ratio_poly > 15.0 * 15.0) {
-			throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
-		}
-		int n = std::min(15, static_cast<int>(std::floor(ratio_poly / 1.5)));
-		while(n > 1 && ratio_poly / n < 1.5) {
-			n--;
-		}
-		if(n < 2 || n > 15) {
-			throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
-		}
-		double r = ratio_poly / n;
-		if(r < 1.5 || r > 15.0) {
-			throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
-		}
-		long long r_q28 = std::llround(r * kQ28Unit);
-		if(r_q28 < 0x18000000LL || r_q28 > 0xf0000000LL) {
-			throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
-		}
-		poly1_decimation_ratio_q28 = static_cast<uint32_t>(n) * 0x10000000u;
-		poly0_decimation_ratio_q28 = static_cast<uint32_t>(r_q28);
-		two_stage = true;
-	} else {
-		const double q28 = kQ28Unit * ratio_poly;
-		if(q28 > static_cast<double>(0xf0000000u)) {
-			throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
-		}
-		poly0_decimation_ratio_q28 = static_cast<uint32_t>(q28);
+		poly1_ratio = static_cast<int>(std::min(15.0, ratio_poly / 1.5));
+		ratio_poly /= poly1_ratio;
+	}
+
+	if(ratio_poly > 15.0) {
+		throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
+	}
+	const uint32_t poly0_decimation_ratio_q28 =
+		static_cast<uint32_t>(std::llround(ratio_poly * kQ28Unit));
+	const uint32_t min_q28 = poly1_ratio ? 0x18000000u : 0x10000000u;
+	if(poly0_decimation_ratio_q28 < min_q28 || poly0_decimation_ratio_q28 > 0xf0000000u) {
+		throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
 	}
 
 	set_decimation_hb(hb_ratio, bw);
+	set_decimation_poly_i(poly1_ratio);
+	set_decimation_poly(poly0_decimation_ratio_q28);
 
-	PolyDecimator* new_poly1 = 0;
-	PolyDecimator* new_poly0 = 0;
-	try {
-		if(two_stage) {
-			new_poly1 = new PolyDecimator(poly1_decimation_ratio_q28, 1);
-		}
-		int phase_bits = poly_phase_bits_for_ratio(poly0_decimation_ratio_q28);
-		new_poly0 = new PolyDecimator(poly0_decimation_ratio_q28, phase_bits);
-	} catch(...) {
-		delete new_poly1;
-		throw;
-	}
-
-	{
-		std::lock_guard<std::mutex> lock(m_mtx);
-		delete m_dec_poly1;
-		m_dec_poly1 = new_poly1;
-		delete m_dec_poly0;
-		m_dec_poly0 = new_poly0;
-		m_test0 = 0;
-		m_decimation_ratio_q28 = poly0_decimation_ratio_q28;
-	}
-
-	//std::cout << "RxThread::set_decimation() hb_ratio = " << hb_ratio << " decimationRatio_q28 = " << (double)poly0_decimation_ratio_q28/0x10000000 << std::endl;
-
-	return two_stage ? 0 : poly0_decimation_ratio_q28;
+	return poly1_ratio ? 0 : poly0_decimation_ratio_q28;
 }
 
 // For fast fine-tuning without filter update

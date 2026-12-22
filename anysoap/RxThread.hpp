@@ -56,11 +56,11 @@ public:
 	void set_compensator(bool dc = true);
 	void set_frequency_shift(double shift_normalized);
 	void set_decimation_hb(int ratio, UsableBw bw);
-	// Configure only the final/fractional polyphase stage; 0 disables it
-	void set_decimation_poly_i(int ratio);
-	// Returns the final fractional polyphase ratio q28, or 0 when the integer pre-stage is used
-	void set_decimation_poly(uint32_t decimationRatio_q28);
 	// Configure only the integer pre-decimation stage; 0 disables it
+	void set_decimation_poly_i(int ratio);
+	// Configure only the final/fractional polyphase stage; 0 disables it
+	void set_decimation_poly(uint32_t decimationRatio_q28);
+	// Returns the final fractional polyphase ratio q28, or 0 when the integer pre-stage is used
 	uint32_t set_decimation(double ratio, UsableBw bw=UsableBw::InFsDiv16, BwSpec spec=BwSpec::Pass02Attn65);
 	void tune_decimation(uint32_t decimationRatio_q28);
 	void start(Soapy *soapy, RxCallbackIf* cb);
