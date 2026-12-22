@@ -33,3 +33,21 @@ TEST(Filter_Rx_Snr_Auto,
 		rx_snr(c, kSnrLimitDbAuto);
 	}
 }
+
+TEST(Filter_Rx_Snr_IntegerPolyphase,
+	"anysoap::RxThread::set_decimation_poly_i -> 2-phase PolyDecimator (full RX pipe, no halfband)",
+	"a steady full-scale tone leaves in-band noise and distortion at least 65 dB below the tone for integer ratios 2..15")
+{
+	for(const RxCase& c : integer_polyphase_cases()) {
+		rx_snr(c, kSnrLimitDbPoly);
+	}
+}
+
+TEST(Filter_Rx_Snr_HighRatio,
+	"anysoap::RxThread::set_decimation -> HalfbandDecimator chain + integer poly1 + fractional poly0",
+	"a steady full-scale tone leaves in-band noise and distortion at least 65 dB below the tone in the whole high-ratio chain")
+{
+	for(const RxCase& c : high_ratio_cases()) {
+		rx_snr(c, kSnrLimitDbAuto);
+	}
+}

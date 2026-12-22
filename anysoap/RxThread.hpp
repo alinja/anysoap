@@ -20,7 +20,8 @@
 // Processing available:
 // * DC compensation
 // * IQ demodulation
-// * Polyphase decimation with Halfband pre-filters
+// * Polyphase decimation with Halfband pre-filters, an optional integer pre-stage
+//   (set_decimation_poly_i) and a fractional polyphase stage (set_decimation_poly)
 //
 // Lifecycle:
 // * start() throws std::invalid_argument for a null Soapy or callback, and std::runtime_error if already started.
@@ -41,6 +42,8 @@ public:
 };
 
 enum class UsableBw { InFsDiv4, InFsDiv8, InFsDiv16, InFsDiv32, InFsDiv64 };
+
+// BW definition default: 0.2 dB passband, 65 dB alias attenuation on usable band
 enum class BwSpec { Pass02Attn65 };
 
 class RxThread {
@@ -53,7 +56,11 @@ public:
 	void set_compensator(bool dc = true);
 	void set_frequency_shift(double shift_normalized);
 	void set_decimation_hb(int ratio, UsableBw bw);
+	// Configure only the final/fractional polyphase stage; 0 disables it
+	void set_decimation_poly_i(int ratio);
+	// Returns the final fractional polyphase ratio q28, or 0 when the integer pre-stage is used
 	void set_decimation_poly(uint32_t decimationRatio_q28);
+	// Configure only the integer pre-decimation stage; 0 disables it
 	uint32_t set_decimation(double ratio, UsableBw bw=UsableBw::InFsDiv16, BwSpec spec=BwSpec::Pass02Attn65);
 	void tune_decimation(uint32_t decimationRatio_q28);
 	void start(Soapy *soapy, RxCallbackIf* cb);

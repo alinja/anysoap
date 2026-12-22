@@ -8,6 +8,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "Check.hpp"
@@ -28,11 +29,12 @@
 // A configuration is one line in a table (RxCase / an interpolation ratio). Measured numbers are always
 // printed; the specs they are compared to are in FilterSpecs.hpp.
 //
-// Output sample of an RX pipe with total ratio R: a tone at f_in comes out at wrap(wrap(f_in*hb)*poly)
-// where hb is the integer halfband ratio and poly the polyphase ratio. The wraps matter because the
-// polyphase ratio is fractional: a tone must be given in the principal range +-0.5 of the rate it
-// enters a stage at, which is why alias tones are described by two zone numbers: k (fold of the
-// polyphase stage) and j (fold of the halfband chain).
+// Output sample of an RX pipe with total ratio R: a tone at f_in comes out at
+// wrap(wrap(wrap(f_in*hb)*poly_i)*poly) where hb is the integer halfband ratio, poly_i an optional
+// integer polyphase pre-stage and poly the fractional polyphase stage. The wraps matter because
+// decimation folds the spectrum: a tone must be given in the principal range +-0.5 of the rate it
+// enters a stage at, which is why alias tones are described by three zone numbers: k (fold of the
+// fractional polyphase stage), m (fold of the integer polyphase stage) and j (fold of the halfband chain).
 //
 
 namespace anysoap_test {
@@ -56,12 +58,12 @@ inline std::string fixed(double v, int prec, bool sign = false)
 
 // ---- RX ----
 
-enum class RxKind { Halfband, Polyphase, Auto };
+enum class RxKind { Halfband, Polyphase, IntegerPolyphase, Auto };
 
 struct RxCase {
 	std::string name;
 	RxKind kind;
-	double ratio;          // Polyphase: its ratio. Auto: total ratio asked for. Halfband: unused
+	double ratio;          // Polyphase/IntegerPolyphase: its ratio. Auto: total ratio asked for. Halfband: unused
 	int hb;                // halfband ratio (1 = none); for Auto the one set_decimation is expected to pick
 	anysoap::UsableBw bw;  // ignored when there are no halfband stages
 };
@@ -77,6 +79,12 @@ inline RxCase rx_poly(double ratio)
 	return RxCase{"Poly " + fixed(ratio, 2), RxKind::Polyphase, ratio, 1, anysoap::UsableBw::InFsDiv16};
 }
 
+inline RxCase rx_poly_i(int ratio)
+{
+	return RxCase{"PolyI " + std::to_string(ratio), RxKind::IntegerPolyphase, static_cast<double>(ratio), 1,
+		anysoap::UsableBw::InFsDiv16};
+}
+
 inline RxCase rx_auto(double ratio, int hb, anysoap::UsableBw bw)
 {
 	return RxCase{"Auto " + fixed(ratio, 0) + " DIV" + std::to_string(usable_bw_divisor(bw)),
@@ -85,9 +93,11 @@ inline RxCase rx_auto(double ratio, int hb, anysoap::UsableBw bw)
 
 // What a configured RX pipe is expected to be, derived from the case and the ratio the library returned
 struct RxPlan {
-	uint32_t q28 = 0;      // polyphase ratio as returned by the library, 0 = no polyphase stage
+	uint32_t q28 = 0;      // fractional polyphase ratio as returned by the library, 0 = split or no polyphase stage
 	int hb = 1;
-	double poly = 1.0;
+	int poly_i = 1;        // integer polyphase pre-stage ratio
+	bool has_poly_i = false;
+	double poly = 1.0;     // fractional polyphase stage ratio
 	bool has_poly = false;
 	double ratio = 1.0;    // total
 	double edge = 0.5;     // usable band, cycles/sample of the output rate
@@ -105,6 +115,9 @@ inline uint32_t configure_rx(const RxCase& c, anysoap::RxThread& rx)
 		rx.set_decimation_poly(q28);
 		return q28;
 	}
+	case RxKind::IntegerPolyphase:
+		rx.set_decimation_poly_i(static_cast<int>(std::llround(c.ratio)));
+		return 0;
 	case RxKind::Auto:
 		return rx.set_decimation(c.ratio, c.bw);
 	}
@@ -115,17 +128,39 @@ inline RxPlan make_rx_plan(const RxCase& c, uint32_t q28)
 {
 	RxPlan p;
 	p.q28 = q28;
-	p.hb = c.kind == RxKind::Polyphase ? 1 : c.hb;
-	p.has_poly = c.kind != RxKind::Halfband;
-	p.poly = p.has_poly ? q28 / kUnitQ28 : 1.0;
-	p.ratio = p.hb * p.poly;
+	p.hb = c.kind == RxKind::Halfband || c.kind == RxKind::Auto ? c.hb : 1;
+	p.has_poly = c.kind == RxKind::Polyphase || c.kind == RxKind::Auto;
+	p.has_poly_i = c.kind == RxKind::IntegerPolyphase;
+
+	if(c.kind == RxKind::Polyphase) {
+		p.poly = q28 / kUnitQ28;
+	} else if(c.kind == RxKind::IntegerPolyphase) {
+		p.has_poly = false;
+		p.poly_i = static_cast<int>(std::llround(c.ratio));
+	} else if(c.kind == RxKind::Auto) {
+		const double residual = c.ratio / p.hb;
+		if(residual > 15.0) {
+			// Same split rule as RxThread::set_decimation: largest integer <= 15 leaving poly0 >= 1.5
+			int n = std::min(15, static_cast<int>(std::floor(residual / 1.5)));
+			while(n > 1 && residual / n < 1.5) {
+				n--;
+			}
+			const uint32_t poly0_q28 = static_cast<uint32_t>(std::llround(residual / n * kUnitQ28));
+			p.has_poly_i = true;
+			p.poly_i = n;
+			p.poly = poly0_q28 / kUnitQ28;
+		} else {
+			p.poly = q28 / kUnitQ28;
+		}
+	}
+	p.ratio = p.hb * p.poly_i * p.poly;
 
 	p.alias_db = 1e9;
 	if(p.hb > 1) {
 		p.edge = std::min(p.edge, p.ratio * halfband_edge_of_input_rate(c.bw));
 		p.alias_db = std::min(p.alias_db, halfband_chain_alias_db(p.hb, c.bw));
 	}
-	if(p.has_poly) {
+	if(p.has_poly || p.has_poly_i) {
 		p.edge = std::min(p.edge, kPolyUsableEdge);
 		p.alias_db = std::min(p.alias_db, kPolyAliasDb);
 	}
@@ -141,6 +176,10 @@ inline RxPlan plan_for(const RxCase& c)
 	if(c.kind == RxKind::Auto) {
 		// Both the halfband ratio and the polyphase ratio matter for the specs, so the case must match the library
 		REQUIRE(std::fabs(p.ratio - c.ratio) <= 1e-6 * c.ratio);
+		if(c.ratio / c.hb > 15.0) {
+			// Two-stage configurations report 0 from set_decimation
+			REQUIRE_EQ(q28, static_cast<uint32_t>(0));
+		}
 	}
 	return p;
 }
@@ -217,46 +256,85 @@ inline std::vector<int> zone_set(double n)
 }
 
 struct AliasPoint {
-	int k;          // fold of the polyphase stage
+	int k;          // fold of the fractional polyphase stage
+	int m;          // fold of the integer polyphase stage
 	int j;          // fold of the halfband chain
 	double g;       // where it lands in the output, cycles/sample
 	double f_in;    // the tone to send
 };
 
-// Input tones that come out at g in +-edge only because of aliasing: in-band content (k = j = 0) is the passband test
+// Input tones that come out at g in +-edge only because of aliasing: in-band content (k = m = j = 0)
+// is the passband test. Each active stage is exercised on its own, pairwise at the nearest fold, and
+// all three together when all are active.
 inline std::vector<AliasPoint> alias_points(const RxPlan& plan)
 {
-	std::vector<std::pair<int, int>> zones;
+	std::set<std::tuple<int, int, int>> zones; // (k, m, j)
 	const std::vector<int> kz = plan.has_poly ? zone_set(plan.poly) : std::vector<int>();
+	const std::vector<int> mz = plan.has_poly_i ? zone_set(plan.poly_i) : std::vector<int>();
 	const std::vector<int> jz = plan.hb > 1 ? zone_set(plan.hb) : std::vector<int>();
 	for(int k : kz) {
-		zones.push_back({k, 0});
+		zones.insert({k, 0, 0});
+	}
+	for(int m : mz) {
+		zones.insert({0, m, 0});
 	}
 	for(int j : jz) {
-		zones.push_back({0, j});
+		zones.insert({0, 0, j});
+	}
+	if(!kz.empty() && !mz.empty()) {
+		for(int k : {-1, 1}) {
+			for(int m : {-1, 1}) {
+				zones.insert({k, m, 0});
+			}
+		}
+	}
+	if(!mz.empty() && !jz.empty()) {
+		for(int m : {-1, 1}) {
+			for(int j : {-1, 1}) {
+				zones.insert({0, m, j});
+			}
+		}
 	}
 	if(!kz.empty() && !jz.empty()) {
 		for(int k : {-1, 1}) {
 			for(int j : {-1, 1}) {
-				zones.push_back({k, j});
+				zones.insert({k, 0, j});
+			}
+		}
+	}
+	if(!kz.empty() && !mz.empty() && !jz.empty()) {
+		for(int k : {-1, 1}) {
+			for(int m : {-1, 1}) {
+				for(int j : {-1, 1}) {
+					zones.insert({k, m, j});
+				}
 			}
 		}
 	}
 
+	const double poly0 = plan.has_poly ? plan.poly : 1.0;
+	const double poly1 = plan.has_poly_i ? plan.poly_i : 1.0;
 	const double fractions[] = {-1.0, -0.9, -0.8, -0.3, 0.0, 0.3, 0.8, 0.9, 1.0};
 	std::vector<AliasPoint> points;
 	for(const auto& z : zones) {
+		const int k = std::get<0>(z);
+		const int m = std::get<1>(z);
+		const int j = std::get<2>(z);
 		for(double fr : fractions) {
 			const double g = fr * plan.edge;
-			const double f_mid = plan.has_poly ? (z.first + g) / plan.poly : g;
+			const double f_mid = (k + g) / poly0;
 			if(std::fabs(f_mid) > 0.499) {
 				continue;
 			}
-			const double f_in = (f_mid + z.second) / plan.hb;
+			const double f_hb = (m + f_mid) / poly1;
+			if(std::fabs(f_hb) > 0.499) {
+				continue;
+			}
+			const double f_in = (j + f_hb) / plan.hb;
 			if(std::fabs(f_in) > 0.499) {
 				continue;
 			}
-			points.push_back(AliasPoint{z.first, z.second, g, f_in});
+			points.push_back(AliasPoint{k, m, j, g, f_in});
 		}
 	}
 	return points;
@@ -279,7 +357,7 @@ inline void rx_alias(const RxCase& c)
 		const bool limited = r.amp < 2.0 * r.floor;
 		const double attn = to_db(kToneAmp / std::max(r.amp, r.floor));
 		if(verbose()) {
-			pass(cat("k=", p.k, " j=", p.j, " lands at ", fixed(p.g, 4, true), " (in ", fixed(p.f_in, 5, true), "): ",
+			pass(cat("k=", p.k, " m=", p.m, " j=", p.j, " lands at ", fixed(p.g, 4, true), " (in ", fixed(p.f_in, 5, true), "): ",
 				limited ? ">= " : "", fixed(attn, 1), " dB", limited ? " (measurement floor)" : ""));
 		}
 		if(attn < worst) {
@@ -292,9 +370,9 @@ inline void rx_alias(const RxCase& c)
 	const double margin = worst - plan.alias_db;
 	const bool ok = margin >= -kAliasAllowanceDb;
 	note(cat("[", c.name, "] R=", fixed(plan.ratio, 3), " usable +-", fixed(plan.edge, 4), " of output rate: alias worst ",
-		floor_limited ? ">= " : "", fixed(worst, 1), " dB (k=", where.k, " j=", where.j, " at ", fixed(where.g, 4, true),
-		"), spec >= ", fixed(plan.alias_db, 0), " (", fixed(margin, 1, true), " dB, ", points.size(), " points)  ",
-		ok ? "ok" : "FAIL"));
+		floor_limited ? ">= " : "", fixed(worst, 1), " dB (k=", where.k, " m=", where.m, " j=", where.j, " at ",
+		fixed(where.g, 4, true), "), spec >= ", fixed(plan.alias_db, 0), " (", fixed(margin, 1, true), " dB, ",
+		points.size(), " points)  ", ok ? "ok" : "FAIL"));
 	CHECK_GE(worst, plan.alias_db - kAliasAllowanceDb);
 }
 

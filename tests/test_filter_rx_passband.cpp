@@ -33,3 +33,21 @@ TEST(Filter_Rx_Passband_Auto,
 		rx_passband(c);
 	}
 }
+
+TEST(Filter_Rx_Passband_IntegerPolyphase,
+	"anysoap::RxThread::set_decimation_poly_i -> 2-phase PolyDecimator (full RX pipe, no halfband)",
+	"gain is flat within +-0.20 dB over +-85% of the output Nyquist for integer ratios 2..15")
+{
+	for(const RxCase& c : integer_polyphase_cases()) {
+		rx_passband(c);
+	}
+}
+
+TEST(Filter_Rx_Passband_HighRatio,
+	"anysoap::RxThread::set_decimation -> HalfbandDecimator chain + integer poly1 + fractional poly0",
+	"gain is flat within +-0.20 dB over the usable band of the whole high-ratio chain")
+{
+	for(const RxCase& c : high_ratio_cases()) {
+		rx_passband(c);
+	}
+}

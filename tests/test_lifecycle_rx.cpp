@@ -296,3 +296,99 @@ TEST(Lifecycle_Rx_CallbackMetadata,
 	CHECK_EQ(probe.last_flags(), SOAPY_SDR_HAS_TIME);
 	CHECK_EQ(probe.last_time_ns(), 123456789LL);
 }
+
+TEST(Lifecycle_Rx_IntegerPolySetter,
+	"RxThread::set_decimation_poly_i",
+	"integer ratios 1..15 are accepted, 0 disables the integer stage, invalid values throw "
+	"std::invalid_argument, and the thread still streams after accepted and rejected setups")
+{
+	reset_fake_with_rx_tone(kTone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.setup_rx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	set_context("negative integer ratio -> expect std::invalid_argument");
+	CHECK_THROWS_AS(rx.set_decimation_poly_i(-1), std::invalid_argument);
+	set_context("integer ratio above 15 -> expect std::invalid_argument");
+	CHECK_THROWS_AS(rx.set_decimation_poly_i(16), std::invalid_argument);
+
+	set_context("valid integer ratios 1..15 accepted");
+	for(int ratio = 1; ratio <= 15; ++ratio) {
+		CHECK_NO_THROW(rx.set_decimation_poly_i(ratio));
+	}
+
+	set_context("configure poly0, clear poly1, start/stream/stop");
+	rx.set_decimation_poly(0x20000000); // ratio 2
+	rx.set_decimation_poly_i(0);
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(200, kTimeout));
+	rx.stop();
+}
+
+TEST(Lifecycle_Rx_IntegerPolyStageRestart,
+	"RxThread start/stop with integer pre-stage configured directly and by set_decimation",
+	"a pipe with halfband + integer poly1 + fractional poly0 streams, stop() releases all "
+	"stages so a restart is passthrough, and reconfiguring including an auto high-ratio setup streams again")
+{
+	reset_fake_with_rx_tone(kTone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.setup_rx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	set_context("run 1: halfband 2 + integer 5 + fractional 2 (total 20)");
+	rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv16);
+	rx.set_decimation_poly_i(5);
+	rx.set_decimation_poly(0x20000000);
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(200, kTimeout));
+	rx.stop();
+
+	set_context("run 2: no reconfiguration after stop -> passthrough");
+	probe.begin_run();
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	rx.stop();
+
+	set_context("run 3: set_decimation(300) configures halfband + integer + fractional stages");
+	probe.begin_run();
+	rx.set_decimation(300, anysoap::UsableBw::InFsDiv16);
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(50, kTimeout));
+	rx.stop();
+
+	set_context("run 4: after stop, stages are gone again -> passthrough");
+	probe.begin_run();
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	rx.stop();
+}
+
+TEST(Lifecycle_Rx_IntegerPolyTuneRejected,
+	"RxThread::tune_decimation with the integer poly stage active",
+	"tuning is rejected while poly1 is configured, leaving the stream usable; after clearing poly1, "
+	"single-stage tuning works as before")
+{
+	reset_fake_with_rx_tone(kTone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.setup_rx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	rx.set_decimation_poly(0x20000000); // ratio 2
+	rx.set_decimation_poly_i(4);
+
+	set_context("tune with poly1 active -> expect std::runtime_error");
+	CHECK_THROWS_AS(rx.tune_decimation(0x21000000), std::runtime_error);
+
+	set_context("stream still usable after rejected tune");
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(200, kTimeout));
+	rx.stop();
+
+	set_context("configure again, clear poly1, tune single stage");
+	rx.set_decimation_poly(0x20000000);
+	rx.set_decimation_poly_i(0);
+	CHECK_NO_THROW(rx.tune_decimation(0x21000000));
+}
