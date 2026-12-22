@@ -75,6 +75,11 @@ void HalfbandDecimator::set_mode(HbMode mode)
 		m_mode = 3;
 		m_taps = 3;
 		break;
+	case HbMode::InFsDiv32_Att99dB: // really >107 dB
+		m_filter = {16382, 9222, 0,  -1031};
+		m_mode = 7;
+		m_taps = 7;
+		break;
 	case HbMode::InFsDiv16_Att85dB:
 		m_filter = {16375, 9240, 0,  -1053};
 		m_mode = 7;

@@ -104,7 +104,7 @@ void RxThread::set_decimation_hb(int ratio, UsableBw bw)
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
 		case UsableBw::InFsDiv32:
-			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
@@ -124,12 +124,12 @@ void RxThread::set_decimation_hb(int ratio, UsableBw bw)
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv32:
-			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
-			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			break;
 		default:
 			throw std::runtime_error("RxThread::set_decimation_hb: unsupported bandwidth");
@@ -143,13 +143,13 @@ void RxThread::set_decimation_hb(int ratio, UsableBw bw)
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv32:
-			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
-			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
 		default:
@@ -159,14 +159,14 @@ void RxThread::set_decimation_hb(int ratio, UsableBw bw)
 	} else if(ratio == 16) { // BY16
 		switch(bw) {
 		case UsableBw::InFsDiv32:
-			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			m_dec_h3 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
 		case UsableBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
-			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att55dB);
+			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h3 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
@@ -198,7 +198,7 @@ void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
 	//m_dec_poly1 = new PolyDecimator(0x40000000,1);
 	m_test0=0;
 	if( decimationRatio_q28 != 0) {
-		int phase_bits = 8;
+		int phase_bits = 8; //TODO this logic would probably be better in PolyDecimator logic
 		if(decimationRatio_q28<0x60000000)
 			phase_bits = 10;
 		if(decimationRatio_q28<0x1c000000)

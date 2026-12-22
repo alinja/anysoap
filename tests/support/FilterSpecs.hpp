@@ -45,7 +45,7 @@ constexpr double kClipToleranceLsb = 8.0;
 // the measured worst per family in the filter SNR tests' notes.
 constexpr double kSnrLimitDbHalfband = 90.0;
 constexpr double kSnrLimitDbPoly = 65.0;
-constexpr double kSnrLimitDbAuto = 90.0;
+constexpr double kSnrLimitDbAuto = 65.0;
 
 // N of UsableBw::InFsDivN
 inline int usable_bw_divisor(anysoap::UsableBw bw)

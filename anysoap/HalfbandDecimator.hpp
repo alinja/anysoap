@@ -10,6 +10,7 @@ namespace anysoap {
 enum class HbMode {
 	InFsDiv64_Att70dB,
 	InFsDiv32_Att55dB,
+	InFsDiv32_Att99dB,
 	InFsDiv16_Att85dB,
 	InFsDiv8_Att65dB,
 	InFsDiv4_Att70dB
