@@ -9,14 +9,28 @@
 
 namespace anysoap {
 
-Soapy::Soapy(std::string devicestr)
+// First SDR found. Sound cards are skipped.
+static SoapySDR::Kwargs first_sdr()
 {
-	m_sdr = 0;
-	m_rxStream = 0;
-	m_txStream = 0;
-	if(!devicestr.empty()) {
-		open_device_str(devicestr);
+	for(const auto& dev : SoapySDR::Device::enumerate()) {
+		const auto driver = dev.find("driver");
+		if(driver == dev.end() || driver->second != "audio") {
+			return dev;
+		}
 	}
+	throw std::runtime_error("Soapy::open: no SDR device found");
+}
+
+Soapy::Soapy(const std::string& args) : Soapy(nullptr)
+{
+	open(args);
+}
+
+Soapy::Soapy(SoapySDR::Device* device)
+{
+	m_sdr = device;
+	m_rxStream = nullptr;
+	m_txStream = nullptr;
 }
 
 Soapy::~Soapy() 
@@ -47,62 +61,31 @@ void Soapy::require_tx_stream() const
 	}
 }
 
-int Soapy::open_device_str(std::string devicestr)
+void Soapy::open(const std::string& args)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
 	if(m_sdr) {
-		throw std::runtime_error("Soapy::open_device_str: device already opened");
+		throw std::runtime_error("Soapy::open: device already open");
 	}
-	
-	SoapySDR::Device *sdr = SoapySDR::Device::make(devicestr);
-	if(!sdr) {
-		throw std::runtime_error("Soapy::open_device_str: cannot open device");
+
+	const bool autodetect = args.find_first_not_of(' ') == std::string::npos;
+	m_sdr = autodetect ? SoapySDR::Device::make(first_sdr())
+		: SoapySDR::Device::make(args);
+	if(!m_sdr) {
+		throw std::runtime_error("Soapy::open: cannot open device");
 	}
-	
-	m_sdr = sdr;
-	return 1;
 }
 
-int Soapy::auto_open(std::string driver)
+void Soapy::open(SoapySDR::Device* device)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
+	if(!device) {
+		throw std::invalid_argument("Soapy::open: null device");
+	}
 	if(m_sdr) {
-		throw std::runtime_error("Soapy::auto_open: device already opened");
+		throw std::runtime_error("Soapy::open: device already open");
 	}
-
-	// List available devices
-	SoapySDR::KwargsList results = SoapySDR::Device::enumerate();
-	if(results.empty()) {
-		throw std::runtime_error("Soapy::auto_open: no devices found");
-	}
-	std::cout << "Found " << results.size() << " device(s):" << std::endl;
-	int choose = -1;
-	int chooseany = -1;
-	for(size_t i = 0; i < results.size(); i++) {
-		std::cout << "  Device #" << i << ": " << results[i]["driver"] << ": " << results[i]["label"] << std::endl;
-		if(choose < 0 && results[i]["driver"] != "audio") {
-			chooseany = i;
-			if( results[i]["driver"] == driver) {
-				choose = i;
-			}
-		}
-	}
-
-	if(choose < 0)
-		choose = chooseany;
-
-	if(choose < 0) {
-		throw std::runtime_error("Soapy::auto_open: no matching devices found");
-	}
-	// Use the first device
-	SoapySDR::Kwargs args = results[choose];
-	SoapySDR::Device *sdr = SoapySDR::Device::make(args);
-	if(!sdr) {
-		throw std::runtime_error("Soapy::auto_open: cannot open device");
-	}
-	
-	m_sdr = sdr;
-	return 1;
+	m_sdr = device;
 }
 
 int Soapy::setup_rx()

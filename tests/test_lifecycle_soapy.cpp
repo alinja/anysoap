@@ -42,7 +42,7 @@ TEST(Lifecycle_Soapy_ReadWriteGuards,
 
 	set_context("no device opened -> every call throws");
 	{
-		anysoap::Soapy sdr(""); // empty string: nothing is opened
+		anysoap::Soapy sdr(nullptr); // nothing is opened
 		check_all_io_throws(sdr);
 	}
 
@@ -277,4 +277,50 @@ TEST(Lifecycle_Soapy_PartialWriteErrors,
 	CHECK_EQ(sdr.write_tx_blocking(input.data(), 32, kWriteTimeoutUs), static_cast<int>(SOAPY_SDR_UNDERFLOW));
 	CHECK_EQ(fake.tx_total, size_t(14));
 	CHECK_EQ(fake.tx_write_calls, size_t(2));
+}
+
+TEST(Lifecycle_Soapy_Open,
+	"Soapy constructors, open, is_open, close_all",
+	"a device can be opened by string, later, by autodetect or handed over by the caller, "
+	"and Soapy releases a handed-over device")
+{
+	fake_state().reset();
+
+	set_context("Soapy(nullptr), then open by string, close and open again");
+	{
+		anysoap::Soapy sdr(nullptr);
+		CHECK(!sdr.is_open());
+		CHECK_THROWS_AS(sdr.open(nullptr), std::invalid_argument);
+		sdr.open("driver=fake");
+		CHECK(sdr.is_open());
+		CHECK_THROWS_AS(sdr.open("driver=fake"), std::runtime_error);
+		sdr.close_all();
+		CHECK(!sdr.is_open());
+		sdr.open("driver=fake");
+		CHECK(sdr.is_open());
+	}
+
+	set_context("caller's device -> Soapy owns it and unmakes it");
+	{
+		SoapySDR::Device* dev = SoapySDR::Device::make("driver=fake");
+		{
+			anysoap::Soapy sdr(dev);
+			CHECK(sdr.is_open());
+			sdr.setup_rx();
+		}
+		// already unmade by Soapy, so SoapySDR no longer knows it
+		CHECK_THROWS_AS(SoapySDR::Device::unmake(dev), std::runtime_error);
+	}
+
+	// Autodetect could open real hardware, so only run it when the fake device is all there is
+	set_context("autodetect -> a device is opened");
+	if(SoapySDR::Device::enumerate().size() == 1) {
+		anysoap::Soapy a;
+		CHECK(a.is_open());
+		a.close_all();
+		anysoap::Soapy b(" ");
+		CHECK(b.is_open());
+	} else {
+		note("skipped: other SoapySDR devices are present");
+	}
 }

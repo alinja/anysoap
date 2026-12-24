@@ -43,7 +43,7 @@ Create device object and configure using the normal Soapy interface but via lock
 ```cpp
 #include <anysoap/anysoap.hpp>
 
-anysoap::Soapy sdr = anysoap::Soapy(" ");
+anysoap::Soapy sdr;
 sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
 sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
 

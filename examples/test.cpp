@@ -162,7 +162,7 @@ int main(int argc, char *argv[])
 		TestRxHandler rxCallBack = TestRxHandler();
 
 		// Soapy object wraps the device, handling locking and stuff
-		anysoap::Soapy sdr = anysoap::Soapy(" ");
+		anysoap::Soapy sdr;
 		//anysoap::Soapy sdr = anysoap::Soapy("driver=rtlsdr");
 
 		// Configure thru locked access

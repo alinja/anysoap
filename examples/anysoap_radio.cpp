@@ -194,7 +194,7 @@ int main(int argc, char *argv[])
 		gAlsa = new AlsaThread("default", 48000, 2);
 
 		// Soapy device settings
-		anysoap::Soapy sdr = anysoap::Soapy(" ");
+		anysoap::Soapy sdr;
 		
 		// First choose center freq and analog BW so that desired signal fits in +/-BW/2
 		sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);

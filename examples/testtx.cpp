@@ -173,7 +173,7 @@ size_t TestTxHandler::anysoap_tx_callback(int16_t* iq, size_t n, int& flags, lon
 			if(n>=512) {
 				fft_print(iq, 512);
 			}
-			//sum_print(iq, n);
+			sum_print(iq, n);
 			
 			std::cout << "===== N=" << n << " " << elapsed_ms << "ms fs: " << (sample_ctr*0.001/elapsed_ms) << " MSPS" << std::endl;
 			//read with f=dlmread('capt.txt'); freqz(f/2^15); stem(f)
@@ -188,6 +188,8 @@ size_t TestTxHandler::anysoap_tx_callback(int16_t* iq, size_t n, int& flags, lon
 
 int main(int argc, char *argv[])
 {
+	(void)argc;
+	(void)argv;
 	std::signal(SIGINT, handle_sigint);
 	double fs = 4.0e6;
 
@@ -196,7 +198,7 @@ int main(int argc, char *argv[])
 		TestTxHandler txCallBack = TestTxHandler();
 
 		// Soapy object wraps the device, handling locking and stuff
-		anysoap::Soapy sdr = anysoap::Soapy(" ");
+		anysoap::Soapy sdr;
 		//anysoap::Soapy sdr = anysoap::Soapy("driver=rtlsdr");
 		//anysoap::Soapy sdr = anysoap::Soapy("driver=lime,oversample=2");
 

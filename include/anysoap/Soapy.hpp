@@ -35,15 +35,21 @@ private:
 
 class Soapy {
 public:
-	Soapy(std::string devicestr = "");
+	// Opens a device by SoapySDR device string such as "driver=rtlsdr,serial=00000002"
+	// or first SDR found (sound cards are skipped).
+	explicit Soapy(const std::string& args = "");
+	// Takes ownership of a device created with SoapySDR::Device::make(): Soapy calls unmake() on it.
+	// nullptr opens nothing, call open() later.
+	explicit Soapy(SoapySDR::Device* device);
 	Soapy(const Soapy&) = delete;
 	Soapy& operator=(const Soapy&) = delete;
 	~Soapy();
 
-	int open_device_str(std::string devicestr = "");
-	int auto_open(std::string driver = "");
-	//int set_opened_device(SoapySDR::Device* sdr);
-	
+	// For opening a device later
+	void open(const std::string& args = "");
+	void open(SoapySDR::Device* device);
+	bool is_open() const { std::lock_guard<std::mutex> lock(m_mtx); return m_sdr != nullptr; }
+
 	LockedAccess locked() { 
 		if(!m_sdr) {
 			throw std::runtime_error("SDR not set up");
@@ -95,10 +101,10 @@ private:
 	void require_rx_stream() const;
 	void require_tx_stream() const;
 
-	std::mutex m_mtx;
+	mutable std::mutex m_mtx;
 	std::mutex m_mtx_rx;
 	std::mutex m_mtx_tx;
-	
+
 	SoapySDR::Device *m_sdr;
 	SoapySDR::Stream *m_rxStream;
 	SoapySDR::Stream *m_txStream;
