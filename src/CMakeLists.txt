@@ -25,3 +25,13 @@ target_include_directories(anysoap PUBLIC
 
 # PUBLIC: our headers include SoapySDR and <thread>, so users need them too
 target_link_libraries(anysoap PUBLIC SoapySDR Threads::Threads)
+
+# --- install: makes find_package(anysoap) work ---
+include(GNUInstallDirs)
+install(TARGETS anysoap EXPORT anysoapTargets)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/anysoap
+	DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT anysoapTargets NAMESPACE anysoap::
+	DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/anysoap)
+install(FILES ${PROJECT_SOURCE_DIR}/cmake/anysoapConfig.cmake
+	DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/anysoap)
