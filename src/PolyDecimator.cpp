@@ -4,7 +4,7 @@
 #include <fstream>
 #include <cmath>
 
-#include "PolyInterpolator.hpp"
+#include <anysoap/PolyDecimator.hpp>
 #include "utils.hpp"
 
 namespace anysoap {
@@ -52,16 +52,15 @@ static size_t ceil_exp2(size_t val) {
 		p <<= 1;
 	}
 	return p;
-}*/
+}
 
-/*static int16_t saturate_to_int16(int64_t value) {
+static int16_t saturate_to_int16(int64_t value) {
 	if(value > 32767) return 32767;
 	if(value < -32768) return -32768;
 	return static_cast<int16_t>(value);
 }*/
 
-// interpolation ratio is defined by decimationRatio_q28 as "decimation ratio from output to input"
-PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBits)
+PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	: m_decim_ratio_q28(decimationRatio_q28)
 	, m_phase_bits(phaseBits)
 	, m_num_phases(1ULL << phaseBits)
@@ -70,32 +69,35 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 {
 	m_phase_mask = m_num_phases - 1;
 
-	tune_decimation_ratio(decimationRatio_q28);
+	if(decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
+		throw std::invalid_argument("PolyDecimator::PolyDecimator: decimationRatio_q28 invalid");
+	}
 
 	std::vector<int16_t> linearCoeffs;
-	m_interp_ratio_q28 = 0x40000000;
+	double decimRatio = m_decim_ratio_q28 / (double)0x10000000;
+	// Trim gain to not wrap output
 	const double headroom = 0.9985;
 	double scale = 16384.0*2*headroom;
 	const WindowType windowType = WindowType::Kaiser;
 	//const double kaiserBeta = 8.6; //90dB
 	//const double kaiserBeta = 7.86; //80dB
 	const double kaiserBeta = 6.2; //65dB
-	int mode = 1; // TODO(dsp): interface for fine-tuning the filter
+	int mode = 1;
 	if(mode) {
-		double cutoff = 0.982;
-		size_t tapsPerPhase = 24;  // 85% input BW, ~65dB image attn
+		double cutoff = 0.982/decimRatio;
+		size_t tapsPerPhase = 24*decimRatio;  // 85% output BW, ~65dB stopband attn
 		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2, scale, windowType, kaiserBeta);
 		m_output_bit_shift = 15;
 	} else {
-		double cutoff = 0.8;
-		size_t tapsPerPhase = 12; // 70% input BW, ~65dB image attn
+		double cutoff = 0.8/decimRatio;
+		size_t tapsPerPhase = 12*decimRatio; // 70% outputBW, ~80dB stopband attn
 		linearCoeffs = generate_polyphase_coeffs(m_num_phases, tapsPerPhase, cutoff/2, scale, windowType, kaiserBeta);
 		m_output_bit_shift = 15;
 	}
 	m_rounding_compensation = (1 << (m_output_bit_shift - 1));
 
 	if(linearCoeffs.size() % m_num_phases != 0) {
-		throw std::invalid_argument("PolyInterpolator: generated coefficients are not a multiple of the phase count");
+		throw std::invalid_argument("PolyDecimator: generated coefficients are not a multiple of the phase count");
 	}
 
 	m_taps_per_phase = linearCoeffs.size() / m_num_phases;
@@ -123,9 +125,9 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 
 	
 	// TODO(dsp): some strange stopband peaks?
-	//f=dlmread('coeffi.txt'); freqz(f/2^15); stem(f)
-	//f=dlmread('coeffi.txt'); f=f(1:256:end);freqz(f/2^15); stem(f)
-	save_int16_to_octave("coeffi.txt", linearCoeffs.data(), linearCoeffs.size());
+	//f=dlmread('coeff.txt'); freqz(f/2^15); stem(f)
+	//f=dlmread('coeff.txt'); f=f(1:256:end);freqz(f/2^15); stem(f)
+	save_int16_to_octave("coeff.txt", linearCoeffs.data(), linearCoeffs.size());
 
 	size_t requiredElements = ceil_exp2(m_taps_per_phase * 2);
 	m_ring_buffer_i.resize(requiredElements*2, 0);
@@ -135,17 +137,18 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 }
 
 // For fast fine-tuning without filter update
-void PolyInterpolator::tune_decimation_ratio(uint32_t decimationRatio_q28)
+void PolyDecimator::tune_decimation_ratio(uint32_t decimationRatio_q28)
 {
-	if(decimationRatio_q28 == 0)
-		throw std::invalid_argument("PolyInterpolator::tune_decimation_ratio: decimationRatio_q28 invalid");
+	if(decimationRatio_q28 > 0xf0000000 || decimationRatio_q28 < 0x10000000) {
+		throw std::invalid_argument("PolyDecimator::tune_decimation_ratio: decimationRatio_q28 invalid");
+	}
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
 
-std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,
+std::vector<int16_t> PolyDecimator::generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,
 	WindowType windowType, double kaiserBeta) {
 	if(windowType == WindowType::Kaiser && (!std::isfinite(kaiserBeta) || kaiserBeta < 0.0)) {
-		throw std::invalid_argument("PolyInterpolator::generate_polyphase_coeffs: kaiserBeta invalid");
+		throw std::invalid_argument("PolyDecimator::generate_polyphase_coeffs: kaiserBeta invalid");
 	}
 
 	size_t numTaps = numPhases * tapsPerPhase;
@@ -193,9 +196,7 @@ std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhase
 	return linearCoeffs;
 }
 
-// No sanity checks (for performance)
-// Output write size is n/decim_ratio and not checked!
-size_t PolyInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
+size_t PolyDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	size_t mask = m_ring_mask >> 1;
@@ -215,9 +216,9 @@ size_t PolyInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out
 		m_ring_buffer_i[(mask+1) + m_ring_wridx] = sample_i;
 		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
 
-		//while(m_inputphase_acc_q28 < 0x10000000) {
-		//	m_inputphase_acc_q28 += m_decim_ratio_q28;
-		while(m_inputphase_acc_q28 >= m_decim_ratio_q28) {
+		m_inputphase_acc_q28 += 0x10000000; //Add 1 sample to phase
+
+		if(m_inputphase_acc_q28 >= m_decim_ratio_q28) {
 			m_inputphase_acc_q28 -= m_decim_ratio_q28;
 
 			size_t phase_select = static_cast<size_t>(m_inputphase_acc_q28 >> (28 - phase_bits)) & phase_mask;
@@ -234,12 +235,11 @@ size_t PolyInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out
 			acc_i = (acc_i + rounding_compensation) >> output_bit_shift;
 			acc_q = (acc_q + rounding_compensation) >> output_bit_shift;
 
+			//Accumulator cannot overflow, and the output cannot wrap for tones thanks to the headroom in the scale
 			iq_out[oidx*2]   = acc_i;
 			iq_out[oidx*2+1] = acc_q;
 			oidx++;
 		}
-		//m_inputphase_acc_q28 -= 0x10000000;
-		m_inputphase_acc_q28 += 0x10000000;
 	}
 
 	return oidx;

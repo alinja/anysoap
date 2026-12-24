@@ -6,9 +6,9 @@
 #include <thread>
 #include <vector>
 
-#include "Soapy.hpp"
-#include "RxThread.hpp"
-#include "TxThread.hpp"
+#include <anysoap/Soapy.hpp>
+#include <anysoap/RxThread.hpp>
+#include <anysoap/TxThread.hpp>
 
 #include "Check.hpp"
 #include "FakeSdrDevice.hpp"

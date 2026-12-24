@@ -3,7 +3,7 @@
 #include <iostream>
 #include <cmath>
 
-#include "IqModulator.hpp"
+#include <anysoap/IqModulator.hpp>
 
 namespace anysoap {
 

@@ -2,7 +2,7 @@
 #include <cmath>
 #include <iostream>
 #include <chrono>
-#include "RxThread.hpp"
+#include <anysoap/RxThread.hpp>
 
 namespace anysoap {
 

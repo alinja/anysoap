@@ -7,8 +7,8 @@
 #include <mutex>
 #include <vector>
 
-#include "RxThread.hpp"
-#include "TxThread.hpp"
+#include <anysoap/RxThread.hpp>
+#include <anysoap/TxThread.hpp>
 #include "TestSignal.hpp"
 
 //

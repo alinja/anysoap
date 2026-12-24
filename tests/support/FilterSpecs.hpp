@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-#include "RxThread.hpp"
+#include <anysoap/RxThread.hpp>
 
 //
 // The performance the filters are held to, in one place. The numbers come from the (preliminary)

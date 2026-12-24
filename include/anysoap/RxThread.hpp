@@ -3,12 +3,12 @@
 #include <thread>
 #include <atomic>
 
-#include "Soapy.hpp"
-#include "PolyDecimator.hpp"
-#include "PolyInterpolator.hpp"
-#include "HalfbandDecimator.hpp"
-#include "IqCompensator.hpp"
-#include "IqModulator.hpp"
+#include <anysoap/Soapy.hpp>
+#include <anysoap/PolyDecimator.hpp>
+#include <anysoap/PolyInterpolator.hpp>
+#include <anysoap/HalfbandDecimator.hpp>
+#include <anysoap/IqCompensator.hpp>
+#include <anysoap/IqModulator.hpp>
 
 //
 // Organizes the RX processing pipeline 

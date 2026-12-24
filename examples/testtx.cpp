@@ -12,9 +12,9 @@
 
 #include <SoapySDR/Device.hpp>
 
-#include "Soapy.hpp"
-#include "TxThread.hpp"
-#include "PolyDecimator.hpp"
+#include <anysoap/Soapy.hpp>
+#include <anysoap/TxThread.hpp>
+#include <anysoap/PolyDecimator.hpp>
 
 static volatile std::sig_atomic_t g_stop = 0;
 static void handle_sigint(int) { g_stop = 1; }

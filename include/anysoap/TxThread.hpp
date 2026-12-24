@@ -3,11 +3,11 @@
 #include <thread>
 #include <atomic>
 
-#include "Soapy.hpp"
-#include "PolyDecimator.hpp"
-#include "HalfbandDecimator.hpp"
-#include "IqCompensator.hpp"
-#include "IqModulator.hpp"
+#include <anysoap/Soapy.hpp>
+#include <anysoap/PolyDecimator.hpp>
+#include <anysoap/HalfbandDecimator.hpp>
+#include <anysoap/IqCompensator.hpp>
+#include <anysoap/IqModulator.hpp>
 
 //
 // Organizes the TX processing pipeline 
@@ -28,7 +28,7 @@
 // * Errors inside the worker (stream not set up, activation refused, device closed under the running thread)
 //   end the worker and are reported on stderr; stop() still works. stop the thread before closing the device.
 //
-#include "RxThread.hpp"
+#include <anysoap/RxThread.hpp>
 
 namespace anysoap {
 

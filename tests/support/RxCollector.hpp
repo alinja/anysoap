@@ -7,7 +7,7 @@
 #include <mutex>
 #include <vector>
 
-#include "RxThread.hpp"
+#include <anysoap/RxThread.hpp>
 
 //
 // RX callback that copies everything the RX thread delivers (the worker reuses its buffers) and

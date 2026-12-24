@@ -3,8 +3,38 @@
 #include <iostream>
 #include <cmath>
 
-#include "HalfbandInterpolator.hpp"
+#include <anysoap/HalfbandDecimator.hpp>
 
+
+// BW 25%, attn 85dB
+//f=remez(22, [0 0.25 0.75 1], [1 1 0 0]); c=f(12); f(2:2:end)=0; f(12)=c; f=int16(f*2^15); freqz(double(f)/2^15); f
+// BW 25%, attn 70dB
+//f=remez(14, [0 0.25 0.75 1], [1 1 0 0]); c=f(8); f(2:2:end)=0; f(8)=c; f=int16(f*2^15); freqz(double(f)/2^15); f
+// BW 25%, attn 40dB
+//f=remez(6, [0 0.25 1-0.25 1], [1 1 0 0]); c=f(4); f(2:2:end)=0; f(4)=c; f=int16(f*2^15); freqz(double(f)/2^15); f
+
+// BW 12.5% 1/8, attn 85dB
+//f=remez(14, [0 0.1 1-0.10 1], [1 1 0 0]); c=f(8); f(2:2:end)=0; f(8)=c; f=int16(f*2^15); f(8)=16384;freqz(double(f)/2^15); f
+// BW 12.5% 1/8, attn 70dB
+//f=remez(14, [0 0.125 1-0.125 1], [1 1 0 0]); c=f(8); f(2:2:end)=0; f(8)=c; f=int16(f*2^15); freqz(double(f)/2^15); f
+// BW 12.5% 1/8, attn 65dB
+//f=remez(6, [0 0.125 1-0.125 1], [1 1 0 0]); c=f(4); f(2:2:end)=0; f(4)=c; f=int16(f*2^15); freqz(double(f)/2^15); f
+
+// BW 8.3% 1/12, attn 80dB
+//f=remez(6, [0 1/12 1-1/12 1], [1 1 0 0]); c=f(4); f(2:2:end)=0; f(4)=c; f=int16(f*2^15); f(4)=16385;freqz(double(f)/2^15); f
+
+// INPUT_BW_DIV_16_ATT80: BW 6.25%, attn 80dB
+//f=[1/4 1 1/2+1 1 1/4 ]/2*16330; freqz(double(f)/2^15); f
+// INPUT_BW_DIV_16: BW 6.25% , attn 85dB
+//f=remez(6, [0 1/16 1-1/16 1], [1 1 0 0]); c=f(4); f(2:2:end)=0; f(4)=c; f=int16(f*2^15); f(4)=16385;freqz(double(f)/2^15); f
+// INPUT_BW_DIV_16: BW 6.25% , attn 45dB
+//f= [0.505 1 0.505]/2; f=int16(f*2^15);freqz(double(f)/2^15); f
+
+// INPUT_BW_DIV_32: attn 55dB
+// f=[0.501 1 0.501]/2; f=int16(f*2^15);freqz(double(f)/2^15); f
+
+// INPUT_BW_DIV_64, attn 70dB
+//f= [0.5003 1 0.5003]/2; f=int16(f*2^15);freqz(double(f)/2^15); f
 
 namespace anysoap {
 
@@ -17,7 +47,7 @@ static size_t ceil_exp2(size_t val) {
 }
 
 
-HalfbandInterpolator::HalfbandInterpolator()
+HalfbandDecimator::HalfbandDecimator(HbMode mode)
 {
 	m_output_bit_shift = 15;
 	m_ring_wridx = 0;
@@ -25,39 +55,48 @@ HalfbandInterpolator::HalfbandInterpolator()
 	m_prev_i2 = 0;
 	m_prev_q1 = 0;
 	m_prev_q2 = 0;
-	set_mode(HbModeI::InFsDiv8_Att65dB);
+	set_mode(mode);
 }
 
-void HalfbandInterpolator::set_mode(HbModeI mode)
+// The coefficients below are the designs above scaled down by 0.1-0.2% and re-tuned by hand, so that the peak gain
+// of every stage is below 0.9995 (-0.004 dB) at any frequency. Nothing saturates, so a full-scale tone would
+// otherwise wrap on the ripple peaks. Keep the peak gain (and the alias rejection of the 3-tap ones, which
+// depends on center - 2*side) when retuning, see Filter_Rx_Clipping_* tests.
+void HalfbandDecimator::set_mode(HbMode mode)
 {
 	switch(mode) {
-	case HbModeI::InFsDiv64_Att70dB:
-		m_filter = {16384, 8197};
+	case HbMode::InFsDiv64_Att70dB:
+		m_filter = {16367, 8188};
 		m_mode = 3;
 		m_taps = 3;
 		break;
-	case HbModeI::InFsDiv32_Att55dB:
-		m_filter = {16384, 8208};
+	case HbMode::InFsDiv32_Att55dB:
+		m_filter = {16356, 8198};
 		m_mode = 3;
 		m_taps = 3;
 		break;
-	case HbModeI::InFsDiv16_Att85dB:
-		m_filter = {16385, 9245, 0,  -1053};
+	case HbMode::InFsDiv32_Att99dB: // really >107 dB
+		m_filter = {16382, 9222, 0,  -1031};
 		m_mode = 7;
 		m_taps = 7;
 		break;
-	case HbModeI::InFsDiv8_Att65dB:
-		m_filter = {16384, 9333, 0,  -1151};
+	case HbMode::InFsDiv16_Att85dB:
+		m_filter = {16375, 9240, 0,  -1053};
 		m_mode = 7;
 		m_taps = 7;
 		break;
-	case HbModeI::InFsDiv4_Att70dB:
-		m_filter = {16384, 10006, 0,  -2370, 0, 674, 0, -122};
+	case HbMode::InFsDiv8_Att65dB:
+		m_filter = {16363, 9321, 0,  -1149};
+		m_mode = 7;
+		m_taps = 7;
+		break;
+	case HbMode::InFsDiv4_Att70dB:
+		m_filter = {16371, 9998, 0,  -2367, 0, 673, 0, -122};
 		m_mode = 15;
 		m_taps = 15;
 		break;
 	default:
-		m_filter = {16384, 9333, 0,  -1151};
+		m_filter = {16363, 9321, 0,  -1149};
 		m_mode = 7;
 		m_taps = 7;
 	}
@@ -70,7 +109,7 @@ void HalfbandInterpolator::set_mode(HbModeI mode)
 }
 
 
-size_t HalfbandInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
+size_t HalfbandDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	switch(m_mode) {
 	case 3:
@@ -85,7 +124,7 @@ size_t HalfbandInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq
 }
 
 
-size_t HalfbandInterpolator::process_block_fir(int16_t* iq_in, size_t n, int16_t* iq_out) 
+size_t HalfbandDecimator::process_block_fir(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -123,7 +162,7 @@ size_t HalfbandInterpolator::process_block_fir(int16_t* iq_in, size_t n, int16_t
 	return (oidx)/2;
 }
 
-size_t HalfbandInterpolator::process_block_3tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
+size_t HalfbandDecimator::process_block_3tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -148,8 +187,8 @@ size_t HalfbandInterpolator::process_block_3tap(int16_t* iq_in, size_t n, int16_
 
 			sI =  m_ring_buffer_i [(m_ring_wridx + 1)];
 			sQ =  m_ring_buffer_q[(m_ring_wridx + 1)];
-			acc_i += static_cast<int32_t>(sI) << 14;
-			acc_q += static_cast<int32_t>(sQ) << 14;
+			acc_i += static_cast<int32_t>(sI) * filt[0];
+			acc_q += static_cast<int32_t>(sQ) * filt[0];
 			sI =  m_ring_buffer_i [(m_ring_wridx + 0)];
 			sQ =  m_ring_buffer_q[(m_ring_wridx + 0)];
 			sI += m_ring_buffer_i [(m_ring_wridx + 2)];
@@ -169,7 +208,7 @@ size_t HalfbandInterpolator::process_block_3tap(int16_t* iq_in, size_t n, int16_
 	return oidx;
 }
 
-size_t HalfbandInterpolator::process_block_3tapb(int16_t* iq_in, size_t n, int16_t* iq_out) 
+size_t HalfbandDecimator::process_block_3tapb(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	//const size_t mask = m_ring_mask >> 1;
@@ -179,40 +218,28 @@ size_t HalfbandInterpolator::process_block_3tapb(int16_t* iq_in, size_t n, int16
 		//Double ring buffer for maskless data access
 		int16_t sample_i = iq_in[i << 1];
 		int16_t sample_q = iq_in[(i << 1) + 1];
+		/*m_ring_wridx = (m_ring_wridx - 1) & mask;
+		m_ring_buffer_i[m_ring_wridx] = sample_i;
+		m_ring_buffer_q[m_ring_wridx] = sample_q;
+		m_ring_buffer_i[(mask+1) + m_ring_wridx] = sample_i;
+		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;*/
 		m_ring_wridx++;
 
-		//if((m_ring_wridx & 0x01) == 0) {
-		//for(int j=0; j<2; j++) 
-		{
+		if((m_ring_wridx & 0x01) == 0) {
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
-			
+
 			int32_t sI = 0;
 			int32_t sQ = 0;
 
+			sI =  m_prev_i1;
+			sQ =  m_prev_q1;
+			acc_i += static_cast<int32_t>(sI) * filt[0];
+			acc_q += static_cast<int32_t>(sQ) * filt[0];
 			sI =  sample_i;
 			sQ =  sample_q;
-			acc_i += static_cast<int32_t>(sI) << 14;
-			acc_q += static_cast<int32_t>(sQ) << 14;
-
-			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
-			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
-
-			iq_out[oidx*2]     = acc_i;
-			iq_out[oidx*2 + 1] = acc_q;
-			oidx += 1;
-		}
-		{
-			int32_t acc_i = 0;
-			int32_t acc_q = 0;
-			
-			int32_t sI = 0;
-			int32_t sQ = 0;
-
-			sI =  sample_i;
-			sQ =  sample_q;
-			sI += m_prev_i1;
-			sQ += m_prev_q1;
+			sI += m_prev_i2;
+			sQ += m_prev_q2;
 			acc_i += static_cast<int32_t>(sI) * filt[1];
 			acc_q += static_cast<int32_t>(sQ) * filt[1];
 
@@ -232,7 +259,7 @@ size_t HalfbandInterpolator::process_block_3tapb(int16_t* iq_in, size_t n, int16
 	return oidx;
 }
 
-size_t HalfbandInterpolator::process_block_7tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
+size_t HalfbandDecimator::process_block_7tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;
@@ -285,7 +312,7 @@ size_t HalfbandInterpolator::process_block_7tap(int16_t* iq_in, size_t n, int16_
 	return oidx;
 }
 
-size_t HalfbandInterpolator::process_block_15tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
+size_t HalfbandDecimator::process_block_15tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
 	size_t oidx = 0;
 	const size_t mask = m_ring_mask >> 1;

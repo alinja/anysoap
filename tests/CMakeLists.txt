@@ -19,10 +19,9 @@ add_executable(anysoap_tests
 	test_filter_tx_clipping.cpp
 )
 
-target_link_libraries(anysoap_tests PRIVATE anysoap ${SOAPYSDR_LIBRARIES})
+target_link_libraries(anysoap_tests PRIVATE anysoap::anysoap)
 target_include_directories(anysoap_tests PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
-	${SOAPYSDR_INCLUDE_DIRS}
 )
 target_compile_options(anysoap_tests PRIVATE -Wall -Wextra -std=c++17)
 

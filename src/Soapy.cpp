@@ -5,7 +5,7 @@
 #include <SoapySDR/Formats.hpp>
 #include <SoapySDR/Constants.h>
 
-#include "Soapy.hpp"
+#include <anysoap/Soapy.hpp>
 
 namespace anysoap {
 

@@ -11,9 +11,11 @@
 
 #include <SoapySDR/Device.hpp>
 
-#include "Soapy.hpp"
-#include "RxThread.hpp"
-#include "PolyDecimator.hpp"
+#include <anysoap/Soapy.hpp>
+#include <anysoap/RxThread.hpp>
+#include "FmDemodulator.hpp"
+#include "FmRadioMpxDecoder.hpp"
+#include "AlsaThread.hpp"
 
 static volatile std::sig_atomic_t g_stop = 0;
 static void handle_sigint(int) { g_stop = 1; }
@@ -63,6 +65,7 @@ static void fft_print(int16_t* iq, int n)
 
 	fftw_plan p_forward = fftw_plan_dft_1d(n, in, out, FFTW_FORWARD, FFTW_MEASURE);
 	fftw_execute(p_forward);
+	fftw_destroy_plan(p_forward);
 
 	int binsize = 16;
 	for(int i = 0; i < n; i+=binsize) {
@@ -97,8 +100,10 @@ static void fft_print(int16_t* iq, int n)
 	float dbfs = 20*log10(rms/(0x7fff));
 	std::cout << "FFTRms: " << rms << "\t" << dbfs << " dBfs" << std::endl;
 
-
+	fftw_free(in);
+	fftw_free(out);
 }
+
 static void sum_print(int16_t* iq, size_t n)
 {
 	int64_t sum = 0;
@@ -116,11 +121,17 @@ static void sum_print(int16_t* iq, size_t n)
 	std::cout << "Rms: " << rms << "\t" << dbfs << " dBfs" << std::endl;
 }
 
+AlsaThread *gAlsa;
+FmDemodulator *gFmDemod;
+FmRadioMpxDecoder *gFmDecoder;
+anysoap::PolyDecimator *gDecim;
+
 class TestRxHandler : public anysoap::RxCallbackIf {
 public:
 	virtual void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs);
 };
 
+// This callback is called from RX thread, with locks released
 void TestRxHandler::anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs)
 {
 	(void)flags;
@@ -128,26 +139,34 @@ void TestRxHandler::anysoap_rx_callback(int16_t* iq, size_t n, int flags, long l
 	static int print_ctr=0;
 	static size_t sample_ctr=0;
 	static auto start_time = std::chrono::steady_clock::now();
+	int16_t buf_dem[1024*16];
+	int16_t buf_mpx_baseband[1024*16];
+	int16_t buf_audio[1024*16];
 
-	//std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	size_t n_dem = gFmDemod->process_block(iq, n, buf_dem);
+	size_t n_mpx_baseband = gDecim->process_block(buf_dem, n_dem, buf_mpx_baseband);
+	size_t n_audio = gFmDecoder->process_block(buf_mpx_baseband, n_mpx_baseband, buf_audio);
 	
+    std::vector<int16_t> chunk(buf_audio, buf_audio+n_audio*2);
+	gAlsa->add_samples(chunk);
+
 	//std::cout << "Main Read " << n << " samples." << std::endl;
 	sample_ctr += n;
-	if(print_ctr++%16 == 0) {
-
-		
+	if(print_ctr++%64 == 0) {
 		auto now = std::chrono::steady_clock::now();
 		auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time).count();
 		if(elapsed_ms > 200) {
-			
-			if(n>=512) {
-				fft_print(iq, 512);
+			if(n>=256) {
+				fft_print(iq, 256);
 			}
 			sum_print(iq, n);
 			
 			std::cout << "===== N=" << n << " " << elapsed_ms << "ms fs: " << (sample_ctr*0.001/elapsed_ms) << " MSPS" << std::endl;
 			//read with f=dlmread('capt.txt'); freqz(f/2^15); stem(f)
 			save_iq_int16_to_octave("capt.txt", iq, n);
+			
+			//read with f=dlmread('capt.txt'); freqz(f/2^15); iq=dlmread('demod.txt'); stem(iq)
+			save_iq_int16_to_octave("demod.txt", buf_audio, n_audio);
 
 			start_time = now;
 			sample_ctr = 0;
@@ -159,32 +178,56 @@ int main(int argc, char *argv[])
 {
 	std::signal(SIGINT, handle_sigint);
 
+	int offtune_khz = 50;
+	double rx_freq = 89.8e6;
+	double fs = 2.0e6;
+	double fs_demod = 48000.0*6;
+	(void)argc;
+	(void)argv;
 	try {
-		// TestRxHandler does all the work with received samples while main thread sleeps
+		// FM radio decoding to audio rate
+		gFmDemod = new FmDemodulator(75000.0/fs_demod);
+		gFmDecoder = new FmRadioMpxDecoder();
+		gDecim = new anysoap::PolyDecimator(0x60000000, 1);
 		TestRxHandler rxCallBack = TestRxHandler();
 
-		// Soapy object wraps the device, handling locking and stuff
+		// Audio output
+		gAlsa = new AlsaThread("default", 48000, 2);
+
+		// Soapy device settings
 		anysoap::Soapy sdr = anysoap::Soapy(" ");
-		//anysoap::Soapy sdr = anysoap::Soapy("driver=rtlsdr");
-
-		// Configure thru locked access
-		// Set Samplerate and BW so that hw filter attenuates aliases from outside sampling band low enough
-		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, 2.0e6);
-		sdr.locked()->setBandwidth(SOAPY_SDR_RX, 0, 1.5e6); 
-		sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, 92.6e6);
-		sdr.locked()->setGain(SOAPY_SDR_RX, 0, 60.0);
-		sdr.setup_rx();
-
-		// Rxthread organizes the sample processing in RX direction
-		anysoap::RxThread rx = anysoap::RxThread();
-		rx.set_compensator();
-		rx.set_decimation(2.0/0.2); //default UsableBw::InFsDiv16
-		//rx.set_decimation_hb(8, anysoap::UsableBw::InFsDiv16); rx.set_decimation_poly(0x14070000);
-		//rx.set_decimation_hb(4, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x28700000);
-		//rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x50300000);
-		//rx.set_decimation_hb(1, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0xa0700000);
 		
+		// First choose center freq and analog BW so that desired signal fits in +/-BW/2
+		sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
+		sdr.locked()->setBandwidth(SOAPY_SDR_RX, 0, 0.5e6);
+		
+		// Choose samplerate so high that analog filter attenuates aliases by a desired amount (see your chip specs)
+		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);   // 2. choose sample rate
+		
+		// Choose gain so that anything from analog BW doesn't clip at ADC
+		sdr.locked()->setGain(SOAPY_SDR_RX, 0, 85.0);
+
+		// Setup the Soapy stream level
+		SoapySDR::Kwargs streamArgs;
+		streamArgs["latency"] = "1.0";
+		sdr.setup_rx(streamArgs);
+
+		// Create a receiver thread that will start calling callback when samples arrive
+		anysoap::RxThread rx = anysoap::RxThread(1024*16);
+		//rx.set_compensator();
+		rx.set_frequency_shift(offtune_khz*1000.0/fs);
+		
+		// Setup decimation from SDR sample rate to fixed multiple of audio sample rate
+		rx.set_decimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16); 
 		rx.start(&sdr, &rxCallBack);
+
+		// Start audio output thread after a delay, assuming callback has pushed already
+		// enough audio samples to the buffer
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		if(!gAlsa->start()) {
+			throw std::runtime_error("Alsa start failed");
+			return 1;
+		}
 
 		// Wait for Ctrl-C and stop data flow
 		while(!g_stop) {

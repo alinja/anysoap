@@ -3,7 +3,7 @@
 
 #include <vector>
 
-#include "TxThread.hpp"
+#include <anysoap/TxThread.hpp>
 #include "TestSignal.hpp"
 
 //
