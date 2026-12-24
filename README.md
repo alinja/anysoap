@@ -26,16 +26,27 @@ Anysoap library itself needs only soapy, but the built examples use alsa and fft
 mkdir build
 cd build
 cmake ..
-make && ./app/anysoap_radio
+make && ./examples/anysoap_radio
 ```
 
 ## Use in your code
 
-Add the folder anysoap/ in your project.
+In CMake:
+
+```cmake
+add_subdirectory(third_party/anysoap)   # or find_package(anysoap REQUIRED) after install
+target_link_libraries(myapp PRIVATE anysoap::anysoap)
+```
+
+Include the public headers as `<anysoap/...>`. A complete minimal receiver is in
+[examples/minimal_rx.cpp](examples/minimal_rx.cpp).
 
 Create device object and configure using the normal Soapy interface but via locked access:
 
 ```cpp
+#include <anysoap/Soapy.hpp>
+#include <anysoap/RxThread.hpp>
+
 anysoap::Soapy sdr = anysoap::Soapy(" ");
 sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
 sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
@@ -52,7 +63,7 @@ rx.set_decimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16);
 rx.start(&sdr, &rxCallBack);
 ```
 
-The Callback object will receive calls in the RX thread. See example designs in app/ for more complete example.
+The Callback object will receive calls in the RX thread. See example designs in examples/ for more complete example.
 
 Transmit direction is stille wip.
 

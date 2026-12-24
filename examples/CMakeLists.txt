@@ -24,3 +24,7 @@ target_link_libraries(anysoap_radio PRIVATE anysoap::anysoap ${ALSA_LIBRARIES} P
 target_include_directories(anysoap_radio PRIVATE ${ALSA_INCLUDE_DIRS})
 target_compile_options(anysoap_radio PRIVATE -g)
 target_compile_options(anysoap_radio PRIVATE -Wall -Wextra -std=c++17 -O3)
+
+# Smallest possible user of the library: start reading here
+add_executable(anysoap_minimal_rx minimal_rx.cpp)
+target_link_libraries(anysoap_minimal_rx PRIVATE anysoap::anysoap)
