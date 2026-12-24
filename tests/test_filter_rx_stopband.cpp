@@ -27,9 +27,34 @@ TEST(Filter_Rx_AliasRejection_Polyphase,
 TEST(Filter_Rx_AliasRejection_Auto,
 	"anysoap::RxThread::set_decimation -> HalfbandDecimator chain + PolyDecimator (full RX pipe)",
 	"aliases into the usable band of the combined pipe are attenuated by the weaker of the halfband "
-	"chain and the polyphase spec, within 1 dB measurement allowance")
+	"chain and the polyphase spec, within 1 dB measurement allowance; lower ratios only")
 {
-	for(const RxCase& c : auto_cases()) {
+	// Lower ratios: poly0-only (hb=1) or small halfband chain (hb=2), no integer poly1 pre-stage.
+	const std::vector<RxCase> cases = {
+		rx_auto(4.0, 1, anysoap::UsableBw::InFsDiv16),
+		rx_auto(7.13, 1, anysoap::UsableBw::InFsDiv16),
+		rx_auto(10.0, 2, anysoap::UsableBw::InFsDiv16),
+		rx_auto(10.0, 2, anysoap::UsableBw::InFsDiv4),
+	};
+	for(const RxCase& c : cases) {
+		rx_alias(c);
+	}
+}
+
+TEST(Filter_Rx_AliasRejection_AutoHighRatio,
+	"anysoap::RxThread::set_decimation -> HalfbandDecimator chain + integer poly1 + fractional poly0",
+	"aliases into the usable band of the combined pipe are attenuated by the weaker of the halfband "
+	"chain and the polyphase spec, within 1 dB measurement allowance; higher ratios only")
+{
+	// Higher ratios: halfband chain + integer poly1 pre-stage + fractional poly0.
+	const std::vector<RxCase> cases = {
+		rx_auto(25.0, 4, anysoap::UsableBw::InFsDiv16),
+		rx_auto(31.7, 4, anysoap::UsableBw::InFsDiv64),
+		rx_auto(64.0, 8, anysoap::UsableBw::InFsDiv32),
+		rx_auto(110.0, 16, anysoap::UsableBw::InFsDiv32),
+		rx_auto(233.7, 16, anysoap::UsableBw::InFsDiv64),
+	};
+	for(const RxCase& c : cases) {
 		rx_alias(c);
 	}
 }

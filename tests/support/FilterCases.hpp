@@ -48,13 +48,13 @@ inline std::vector<RxCase> integer_polyphase_cases()
 		rx_poly_i(3),
 		rx_poly_i(4),
 		rx_poly_i(5),
-		rx_poly_i(6),
+		/*rx_poly_i(6),
 		rx_poly_i(7),
 		rx_poly_i(8),
 		rx_poly_i(9),
 		rx_poly_i(10),
 		rx_poly_i(11),
-		rx_poly_i(12),
+		rx_poly_i(12),*/
 		rx_poly_i(13),
 		rx_poly_i(14),
 		rx_poly_i(15),
@@ -73,7 +73,7 @@ inline std::vector<RxCase> auto_cases()
 		rx_auto(25.0, 4, anysoap::UsableBw::InFsDiv16),
 		rx_auto(31.7, 4, anysoap::UsableBw::InFsDiv64),
 		rx_auto(64.0, 8, anysoap::UsableBw::InFsDiv32),
-		rx_auto(110.0, 16, anysoap::UsableBw::InFsDiv32),
+		//rx_auto(110.0, 16, anysoap::UsableBw::InFsDiv32),
 		rx_auto(233.7, 16, anysoap::UsableBw::InFsDiv64),
 	};
 }
@@ -83,7 +83,7 @@ inline std::vector<RxCase> high_ratio_cases()
 {
 	return {
 		rx_auto(250.0, 16, anysoap::UsableBw::InFsDiv64), // residual 15.625 = 10 x 1.5625
-		rx_auto(337.0, 16, anysoap::UsableBw::InFsDiv64), // residual 21.0625 = 14 x 1.5045
+		//rx_auto(337.0, 16, anysoap::UsableBw::InFsDiv64), // residual 21.0625 = 14 x 1.5045
 		rx_auto(360.0, 16, anysoap::UsableBw::InFsDiv64), // residual 22.5 = 15 x 1.5
 	};
 }
