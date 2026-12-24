@@ -1,5 +1,5 @@
 // Smallest anysoap receiver: any SoapySDR device, any output sample rate
-#include <anysoap/RxThread.hpp>
+#include <anysoap/anysoap.hpp>
 
 #include <chrono>
 #include <iostream>

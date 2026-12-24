@@ -16,36 +16,32 @@ Goals:
 Install dependencies:
 
 ```sh
-sudo apt install libsoapysdr-dev
-sudo apt install libasound2-dev libfftw3-dev
+sudo apt install libsoapysdr-dev              #anysoap lib
+sudo apt install libasound2-dev libfftw3-dev  #examples
 ```
 
 Anysoap library itself needs only soapy, but the built examples use alsa and fftw3.
 
 ```sh
-mkdir build
-cd build
-cmake ..
-make && ./examples/anysoap_radio
+mkdir build && cd build
+cmake .. && make && ./examples/anysoap_radio
 ```
 
 ## Use in your code
 
-In CMake:
+Include `<anysoap/anysoap.hpp>` and in CMake:
 
 ```cmake
 add_subdirectory(third_party/anysoap)   # or find_package(anysoap REQUIRED) after install
 target_link_libraries(myapp PRIVATE anysoap::anysoap)
 ```
 
-Include the public headers as `<anysoap/...>`. A complete minimal receiver is in
-[examples/minimal_rx.cpp](examples/minimal_rx.cpp).
+A complete minimal receiver is in [examples/minimal_rx.cpp](examples/minimal_rx.cpp).
 
 Create device object and configure using the normal Soapy interface but via locked access:
 
 ```cpp
-#include <anysoap/Soapy.hpp>
-#include <anysoap/RxThread.hpp>
+#include <anysoap/anysoap.hpp>
 
 anysoap::Soapy sdr = anysoap::Soapy(" ");
 sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);

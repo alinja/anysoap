@@ -8,6 +8,7 @@
 #include <anysoap/HalfbandDecimator.hpp>
 #include <anysoap/IqCompensator.hpp>
 #include <anysoap/IqModulator.hpp>
+#include <anysoap/RxThread.hpp>
 
 //
 // Organizes the TX processing pipeline 
@@ -28,7 +29,6 @@
 // * Errors inside the worker (stream not set up, activation refused, device closed under the running thread)
 //   end the worker and are reported on stderr; stop() still works. stop the thread before closing the device.
 //
-#include <anysoap/RxThread.hpp>
 
 namespace anysoap {
 

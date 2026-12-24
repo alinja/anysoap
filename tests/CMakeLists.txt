@@ -1,6 +1,7 @@
 
 add_executable(anysoap_tests
 	TestMain.cpp
+	test_public_header.cpp
 	support/FakeSdrDevice.cpp
 	support/TestSignal.cpp
 	test_rx_pipeline.cpp

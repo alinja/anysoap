@@ -10,9 +10,8 @@
 #include <stdio.h>
 
 #include <SoapySDR/Device.hpp>
+#include <anysoap/anysoap.hpp>
 
-#include <anysoap/Soapy.hpp>
-#include <anysoap/RxThread.hpp>
 #include "FmDemodulator.hpp"
 #include "FmRadioMpxDecoder.hpp"
 #include "AlsaThread.hpp"

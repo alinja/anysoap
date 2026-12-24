@@ -11,10 +11,7 @@
 #include <stdio.h>
 
 #include <SoapySDR/Device.hpp>
-
-#include <anysoap/Soapy.hpp>
-#include <anysoap/TxThread.hpp>
-#include <anysoap/PolyDecimator.hpp>
+#include <anysoap/anysoap.hpp>
 
 static volatile std::sig_atomic_t g_stop = 0;
 static void handle_sigint(int) { g_stop = 1; }
@@ -145,7 +142,7 @@ size_t TestTxHandler::anysoap_tx_callback(int16_t* iq, size_t n, int& flags, lon
 		static constexpr double fm_offset_hz = 0.0;
 
 		static double carrier_phase = 0.0;
-		static double tone_phase = -M_PI;
+		static double tone_phase = -M_PI/2;
 		for(size_t i=0; i<n; i++) {
 			double modulation = std::sin(tone_phase);
 			//double modulation = tone_phase/M_PI; //sawtooth
