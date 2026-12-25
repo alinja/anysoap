@@ -38,12 +38,12 @@ target_link_libraries(myapp PRIVATE anysoap::anysoap)
 
 A complete minimal receiver is in [examples/minimal_rx.cpp](examples/minimal_rx.cpp).
 
-Create device object and configure using the normal Soapy interface but via locked access:
+Create device object using an optional device string and configure using the normal Soapy interface (via locked access):
 
 ```cpp
 #include <anysoap/anysoap.hpp>
 
-anysoap::Soapy sdr;
+anysoap::Soapy sdr("driver=rtlsdr");
 sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
 sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
 

@@ -62,12 +62,12 @@ TEST(Lifecycle_Tx_StartWithoutSetup,
 		tx.stop();
 	}
 
-	set_context("stream set up, then device closed with close_all()");
+	set_context("stream set up, then device closed with close()");
 	{
 		reset_fake_for_free_tx();
 		anysoap::Soapy sdr("driver=fake");
 		sdr.setup_tx();
-		sdr.close_all();
+		sdr.close();
 		TxProbe probe(kTone, kAmp);
 		anysoap::TxThread tx(kBlock);
 
@@ -111,7 +111,7 @@ TEST(Lifecycle_Tx_StartActivateFails,
 }
 
 TEST(Lifecycle_Tx_CloseDeviceWhileRunning,
-	"Soapy::close_all while TxThread is streaming (wrong teardown order)",
+	"Soapy::close while TxThread is streaming (wrong teardown order)",
 	"closing the device under a running TX thread must not crash: the worker notices the closed "
 	"stream and ends, the callback stops being called, and a later stop() still joins")
 {
@@ -124,8 +124,8 @@ TEST(Lifecycle_Tx_CloseDeviceWhileRunning,
 	tx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
 
-	set_context("close_all() while the TX thread is streaming");
-	sdr.close_all();
+	set_context("close() while the TX thread is streaming");
+	sdr.close();
 
 	settle(std::chrono::milliseconds(100));
 	const size_t after_close = probe.calls();

@@ -75,12 +75,12 @@ TEST(Lifecycle_Soapy_ReadWriteGuards,
 		check_all_io_throws(sdr);
 	}
 
-	set_context("device closed (close_all) -> every call throws");
+	set_context("device closed (close) -> every call throws");
 	{
 		anysoap::Soapy sdr("driver=fake");
 		sdr.setup_rx();
 		sdr.setup_tx();
-		sdr.close_all();
+		sdr.close();
 		check_all_io_throws(sdr);
 	}
 }
@@ -280,7 +280,7 @@ TEST(Lifecycle_Soapy_PartialWriteErrors,
 }
 
 TEST(Lifecycle_Soapy_Open,
-	"Soapy constructors, open, is_open, close_all",
+	"Soapy constructors, open, is_open, close",
 	"a device can be opened by string, later, by autodetect or handed over by the caller, "
 	"and Soapy releases a handed-over device")
 {
@@ -294,7 +294,7 @@ TEST(Lifecycle_Soapy_Open,
 		sdr.open("driver=fake");
 		CHECK(sdr.is_open());
 		CHECK_THROWS_AS(sdr.open("driver=fake"), std::runtime_error);
-		sdr.close_all();
+		sdr.close();
 		CHECK(!sdr.is_open());
 		sdr.open("driver=fake");
 		CHECK(sdr.is_open());
@@ -317,7 +317,7 @@ TEST(Lifecycle_Soapy_Open,
 	if(SoapySDR::Device::enumerate().size() == 1) {
 		anysoap::Soapy a;
 		CHECK(a.is_open());
-		a.close_all();
+		a.close();
 		anysoap::Soapy b(" ");
 		CHECK(b.is_open());
 	} else {

@@ -35,10 +35,10 @@ Soapy::Soapy(SoapySDR::Device* device)
 
 Soapy::~Soapy() 
 {
-	close_all();
+	close();
 }
 
-// Callers hold m_mtx_rx / m_mtx_tx, which also protect the stream pointers. close_all() closes the
+// Callers hold m_mtx_rx / m_mtx_tx, which also protect the stream pointers. close() closes the
 // streams (clearing the pointers) before it releases the device, so a stream that is still set up
 // implies a device that is still open.
 void Soapy::require_rx_stream() const
@@ -459,7 +459,7 @@ void Soapy::close_tx()
 
 
 
-void Soapy::close_all()
+void Soapy::close()
 {
 	// stop both streams first (deactivate only if active)
 	stop_rx();

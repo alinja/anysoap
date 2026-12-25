@@ -95,7 +95,7 @@ inline RxResult run_rx(const std::vector<int16_t>& input, size_t block,
 
 	const bool consumed = fake.wait_for_rx_consumed(kTimeout);
 	rx.stop();
-	sdr.close_all();
+	sdr.close();
 	REQUIRE(consumed);
 
 	return RxResult{cb.data(), cb.callback_lens()};
@@ -127,7 +127,7 @@ inline TxResult run_tx(TxSource& source, size_t block, const std::function<void(
 
 	const bool reached = fake.wait_for_tx_samples(target_samples, kTimeout);
 	tx.stop();
-	sdr.close_all();
+	sdr.close();
 	REQUIRE(reached);
 
 	TxResult r;

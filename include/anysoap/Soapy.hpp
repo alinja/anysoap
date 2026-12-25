@@ -17,7 +17,8 @@
 
 namespace anysoap {
 	
-//Locks mutex in constructor, releases in destructor after sdr is referenced via ->
+// Locks mutex and checks the device pointer in the constructor. The lock is held
+// while the device is accessed through ->
 class LockedAccess {
 public:
 	LockedAccess(std::mutex& m, SoapySDR::Device& iq) : m_lock(m), m_sdr(iq) {}
@@ -90,7 +91,7 @@ public:
 	int stop_tx(int flags = 0, long long timeNs = 0);
 	void close_tx();
 
-	void close_all();
+	void close();
 
 
 	bool is_rx_active() const { return m_rx_active.load(); }

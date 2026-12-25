@@ -234,7 +234,7 @@ int main(int argc, char *argv[])
 		}
 	
 		rx.stop();
-		sdr.close_all();
+		sdr.close();
 	}
 	catch (const std::exception &ex) {
 		std::cerr << "Exception: " << ex.what() << std::endl;
