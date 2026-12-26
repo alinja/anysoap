@@ -106,30 +106,32 @@ struct RxCase {
 	RxKind kind;
 	double ratio;          // Polyphase/IntegerPolyphase: its ratio. Auto: total ratio asked for. Halfband: unused
 	int hb;                // halfband ratio (1 = none); for Auto the one set_decimation is expected to pick
-	anysoap::UsableBw bw;  // ignored when there are no halfband stages
+	anysoap::UsableBw bw;  // input bandwidth for direct halfband cases
+	anysoap::UsableOBw obw; // output bandwidth for Auto cases
 };
 
 inline RxCase rx_halfband(int hb, anysoap::UsableBw bw)
 {
 	return RxCase{"HB x" + std::to_string(hb) + " DIV" + std::to_string(usable_bw_divisor(bw)),
-		RxKind::Halfband, static_cast<double>(hb), hb, bw};
+		RxKind::Halfband, static_cast<double>(hb), hb, bw, anysoap::UsableOBw::OutNyq85};
 }
 
 inline RxCase rx_poly(double ratio)
 {
-	return RxCase{"Poly " + fixed(ratio, 2), RxKind::Polyphase, ratio, 1, anysoap::UsableBw::InFsDiv16};
+	return RxCase{"Poly " + fixed(ratio, 2), RxKind::Polyphase, ratio, 1,
+		anysoap::UsableBw::InFsDiv16, anysoap::UsableOBw::OutNyq85};
 }
 
 inline RxCase rx_poly_i(int ratio)
 {
 	return RxCase{"PolyI " + std::to_string(ratio), RxKind::IntegerPolyphase, static_cast<double>(ratio), 1,
-		anysoap::UsableBw::InFsDiv16};
+		anysoap::UsableBw::InFsDiv16, anysoap::UsableOBw::OutNyq85};
 }
 
-inline RxCase rx_auto(double ratio, int hb, anysoap::UsableBw bw)
+inline RxCase rx_auto(double ratio, int hb, anysoap::UsableOBw obw)
 {
-	return RxCase{"Auto " + fixed(ratio, 0) + " DIV" + std::to_string(usable_bw_divisor(bw)),
-		RxKind::Auto, ratio, hb, bw};
+	return RxCase{"Auto " + fixed(ratio, 0) + " 85%NYQ", RxKind::Auto, ratio, hb,
+		anysoap::UsableBw::InFsDiv16, obw};
 }
 
 // What a configured RX pipe is expected to be, derived from the case and the ratio the library returned
@@ -160,7 +162,7 @@ inline uint32_t configure_rx(const RxCase& c, anysoap::RxThread& rx)
 		rx.set_decimation_poly_i(static_cast<int>(std::llround(c.ratio)));
 		return 0;
 	case RxKind::Auto:
-		return rx.set_decimation(c.ratio, c.bw);
+		return rx.set_decimation(c.ratio, c.obw);
 	}
 	return 0;
 }
@@ -198,8 +200,16 @@ inline RxPlan make_rx_plan(const RxCase& c, uint32_t q28)
 
 	p.alias_db = 1e9;
 	if(p.hb > 1) {
-		p.edge = std::min(p.edge, p.ratio * halfband_edge_of_input_rate(c.bw));
-		p.alias_db = std::min(p.alias_db, halfband_chain_alias_db(p.hb, c.bw));
+		if(c.kind == RxKind::Auto) {
+			const double output_edge = usable_obw_edge(c.obw);
+			const int divisor = auto_halfband_divisor(c.ratio, p.hb, output_edge);
+			REQUIRE(divisor != 0);
+			p.edge = std::min(p.edge, output_edge);
+			p.alias_db = std::min(p.alias_db, halfband_chain_alias_db(p.hb, divisor));
+		} else {
+			p.edge = std::min(p.edge, p.ratio * halfband_edge_of_input_rate(c.bw));
+			p.alias_db = std::min(p.alias_db, halfband_chain_alias_db(p.hb, c.bw));
+		}
 	}
 	if(p.has_poly || p.has_poly_i) {
 		p.edge = std::min(p.edge, kPolyUsableEdge);

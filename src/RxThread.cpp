@@ -20,16 +20,89 @@ int poly_phase_bits_for_ratio(uint32_t decimationRatio_q28)
 	return phase_bits;
 }
 
-int max_halfband_ratio_for_bw(UsableBw bw)
+int usable_bw_divisor(UsableBw bw)
 {
 	switch(bw) {
-	case UsableBw::InFsDiv4: return 2;
-	case UsableBw::InFsDiv8: return 4;
-	case UsableBw::InFsDiv16: return 8;
-	case UsableBw::InFsDiv32: return 16;
-	case UsableBw::InFsDiv64: return 16;
+	case UsableBw::InFsDiv4: return 4;
+	case UsableBw::InFsDiv8: return 8;
+	case UsableBw::InFsDiv16: return 16;
+	case UsableBw::InFsDiv32: return 32;
+	case UsableBw::InFsDiv64: return 64;
 	}
-	return 1;
+	return 0;
+}
+
+double halfband_stage_att_db(int divisor)
+{
+	switch(divisor) {
+	case 4: return 70.0;
+	case 8: return 65.0;
+	case 16: return 85.0;
+	case 32: return 99.0;
+	case 64: return 70.0;
+	}
+	return 0.0;
+}
+
+UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, BwSpec spec)
+{
+	double edge;
+	switch(obw) {
+	case UsableOBw::OutNyq85:
+		edge = 0.425;
+		break;
+	default:
+		throw std::runtime_error("RxThread::set_decimation: unsupported output bandwidth");
+	}
+
+	double required_att_db;
+	switch(spec) {
+	case BwSpec::Pass02Attn65:
+		required_att_db = 65.0;
+		break;
+	default:
+		throw std::runtime_error("RxThread::set_decimation: unsupported bandwidth spec");
+	}
+
+	if(hb_ratio <= 1)
+		return UsableBw::InFsDiv16;
+
+	// The halfband chain must pass the output usable band. A UsableBw with
+	// divisor N has passband edge 1/(2N) of its input rate; the output band
+	// maps to edge/(total ratio) there.
+	const double max_divisor = total_ratio / (2.0 * edge);
+	static const struct { UsableBw bw; int divisor; } candidates[] = {
+		{ UsableBw::InFsDiv64, 64 },
+		{ UsableBw::InFsDiv32, 32 },
+		{ UsableBw::InFsDiv16, 16 },
+		{ UsableBw::InFsDiv8, 8 },
+		{ UsableBw::InFsDiv4, 4 },
+	};
+	UsableBw hb_bw = UsableBw::InFsDiv16;
+	bool found = false;
+	for(const auto& c : candidates) {
+		// A chain of hb_ratio stages needs the last divisor to stay >= 4
+		if(c.divisor < 2 * hb_ratio)
+			continue;
+		if(c.divisor <= max_divisor) {
+			hb_bw = c.bw;
+			found = true;
+			break;
+		}
+	}
+	if(!found)
+		throw std::runtime_error("RxThread::set_decimation: no halfband chain supports the output bandwidth");
+
+	double weakest_att_db = 1e9;
+	int divisor = usable_bw_divisor(hb_bw);
+	for(int r = hb_ratio; r > 1; r /= 2) {
+		weakest_att_db = std::min(weakest_att_db, halfband_stage_att_db(divisor));
+		divisor /= 2;
+	}
+	if(weakest_att_db < required_att_db)
+		throw std::runtime_error("RxThread::set_decimation: halfband chain does not meet bandwidth spec");
+
+	return hb_bw;
 }
 
 }
@@ -246,21 +319,22 @@ void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
 }
 
 // Changing filters during streaming is not atomic
-uint32_t RxThread::set_decimation(double ratio, UsableBw bw, BwSpec spec)
+uint32_t RxThread::set_decimation(double ratio, UsableOBw obw, BwSpec spec)
 {
-	(void)spec;
 	if(!std::isfinite(ratio) || ratio < 1.0)
 		throw std::runtime_error("RxThread::set_decimation: invalid polyphase ratio");
 
 	// Transfer factors of 2 into halfband stages while the residual is still above
-	// the preferred single-stage ratio, up to what this bandwidth supports.
+	// the preferred single-stage ratio. At least a factor of 8 of decimation remains
+	// after the last halfband stage, including that stage itself.
 	double ratio_poly = ratio;
 	int hb_ratio = 1;
-	const int max_hb_ratio = max_halfband_ratio_for_bw(bw);
-	while(ratio_poly > 8.0 && hb_ratio < max_hb_ratio) {
+	while(ratio_poly > 8.0 && hb_ratio < 16) {
 		hb_ratio *= 2;
 		ratio_poly /= 2.0;
 	}
+
+	const UsableBw hb_bw = select_halfband_bw(ratio, hb_ratio, obw, spec);
 
 	// If still too large for poly0, transfer the largest integer factor <= 15
 	// that leaves poly0 at least 1.5 into the integer poly1 stage.
@@ -280,7 +354,7 @@ uint32_t RxThread::set_decimation(double ratio, UsableBw bw, BwSpec spec)
 		throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
 	}
 
-	set_decimation_hb(hb_ratio, bw);
+	set_decimation_hb(hb_ratio, hb_bw);
 	set_decimation_poly_i(poly1_ratio);
 	set_decimation_poly(poly0_decimation_ratio_q28);
 

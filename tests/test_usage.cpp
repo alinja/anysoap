@@ -26,9 +26,8 @@ TEST(Usage_Rx_FailedSetterKeepsStreaming,
 		std::function<void(anysoap::RxThread&)> reject;
 	};
 	const Case cases[] = {
-		{"set_decimation(10), then set_decimation(2000): exceeds halfband 8 x integer 15 x fractional 15 "
-			"at the default bandwidth",
-			[](anysoap::RxThread& rx) { rx.set_decimation(2000); }},
+		{"set_decimation(10), then set_decimation(4000): exceeds halfband 16 x integer 15 x fractional 15",
+			[](anysoap::RxThread& rx) { rx.set_decimation(4000); }},
 		{"set_decimation(10), then set_decimation_hb(3): not a power of two",
 			[](anysoap::RxThread& rx) { rx.set_decimation_hb(3, anysoap::UsableBw::InFsDiv16); }},
 	};

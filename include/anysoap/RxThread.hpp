@@ -41,7 +41,11 @@ public:
 	virtual void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs) = 0;
 };
 
+//Usable input BW, for set_decimation_hb() direct use
 enum class UsableBw { InFsDiv4, InFsDiv8, InFsDiv16, InFsDiv32, InFsDiv64 };
+
+//Usable output BW percentage relative to nyquist
+enum class UsableOBw { OutNyq85 };
 
 // BW definition default: 0.2 dB passband, 65 dB alias attenuation on usable band
 enum class BwSpec { Pass02Attn65 };
@@ -61,7 +65,7 @@ public:
 	// Configure only the final/fractional polyphase stage; 0 disables it
 	void set_decimation_poly(uint32_t decimationRatio_q28);
 	// Returns the final fractional polyphase ratio q28, or 0 when the integer pre-stage is used
-	uint32_t set_decimation(double ratio, UsableBw bw=UsableBw::InFsDiv16, BwSpec spec=BwSpec::Pass02Attn65);
+	uint32_t set_decimation(double ratio, UsableOBw obw=UsableOBw::OutNyq85, BwSpec spec=BwSpec::Pass02Attn65);
 	void tune_decimation(uint32_t decimationRatio_q28);
 	void start(Soapy *soapy, RxCallbackIf* cb);
 	void stop();

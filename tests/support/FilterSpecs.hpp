@@ -84,17 +84,45 @@ inline double halfband_edge_of_input_rate(anysoap::UsableBw bw)
 	return 1.0 / (2.0 * usable_bw_divisor(bw));
 }
 
+// UsableOBw::OutNyq85 is +-85% of the output Nyquist, in cycles/sample of the output rate
+inline double usable_obw_edge(anysoap::UsableOBw obw)
+{
+	switch(obw) {
+	case anysoap::UsableOBw::OutNyq85: return 0.425;
+	}
+	return 0.0;
+}
+
+// Halfband divisor set_decimation is expected to select for a total ratio and output edge:
+// the chain passes its output usable band when 1/(2N) >= edge/total_ratio, so N <= ratio/(2*edge),
+// and a chain of hb stages needs its last divisor to stay >= 4 (N >= 2*hb)
+inline int auto_halfband_divisor(double total_ratio, int hb_ratio, double output_edge)
+{
+	const double max_divisor = total_ratio / (2.0 * output_edge);
+	const int divisors[] = {64, 32, 16, 8, 4};
+	for(int divisor : divisors) {
+		if(divisor >= 2 * hb_ratio && divisor <= max_divisor) {
+			return divisor;
+		}
+	}
+	return 0;
+}
+
 // A chain of hb_ratio (2, 4, 8, 16) is log2(hb_ratio) stages using divisors N, N/2, N/4, ... in
 // that order, see RxThread::set_decimation_hb. The chain is held to its weakest stage.
-inline double halfband_chain_alias_db(int hb_ratio, anysoap::UsableBw bw)
+inline double halfband_chain_alias_db(int hb_ratio, int divisor)
 {
 	double worst = 1e9;
-	int divisor = usable_bw_divisor(bw);
 	for(int r = hb_ratio; r > 1; r /= 2) {
 		worst = std::min(worst, halfband_stage_alias_db(divisor));
 		divisor /= 2;
 	}
 	return worst;
+}
+
+inline double halfband_chain_alias_db(int hb_ratio, anysoap::UsableBw bw)
+{
+	return halfband_chain_alias_db(hb_ratio, usable_bw_divisor(bw));
 }
 
 }

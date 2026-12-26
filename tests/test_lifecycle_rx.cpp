@@ -261,7 +261,7 @@ TEST(Lifecycle_Rx_RestartWithoutReconfigure,
 	RxProbe probe;
 	anysoap::RxThread rx(kBlock);
 
-	rx.set_decimation(16, anysoap::UsableBw::InFsDiv64);
+	rx.set_decimation(16, anysoap::UsableOBw::OutNyq85);
 
 	set_context("first run with decimation configured");
 	rx.start(&sdr, &probe);
@@ -353,7 +353,7 @@ TEST(Lifecycle_Rx_IntegerPolyStageRestart,
 
 	set_context("run 3: set_decimation(300) configures halfband + integer + fractional stages");
 	probe.begin_run();
-	rx.set_decimation(300, anysoap::UsableBw::InFsDiv16);
+	rx.set_decimation(300, anysoap::UsableOBw::OutNyq85);
 	rx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(50, kTimeout));
 	rx.stop();

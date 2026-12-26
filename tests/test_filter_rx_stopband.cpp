@@ -32,10 +32,9 @@ TEST(Filter_Rx_AliasRejection_Auto,
 {
 	// Lower ratios: poly0-only (hb=1) or small halfband chain (hb=2), no integer poly1 pre-stage.
 	const std::vector<RxCase> cases = {
-		rx_auto(4.0, 1, anysoap::UsableBw::InFsDiv16),
-		rx_auto(7.13, 1, anysoap::UsableBw::InFsDiv16),
-		rx_auto(10.0, 2, anysoap::UsableBw::InFsDiv16),
-		rx_auto(10.0, 2, anysoap::UsableBw::InFsDiv4),
+		rx_auto(4.0, 1, anysoap::UsableOBw::OutNyq85),
+		rx_auto(7.13, 1, anysoap::UsableOBw::OutNyq85),
+		rx_auto(10.0, 2, anysoap::UsableOBw::OutNyq85),
 	};
 	for(const RxCase& c : cases) {
 		rx_alias(c);
@@ -49,11 +48,11 @@ TEST(Filter_Rx_AliasRejection_AutoHighRatio,
 {
 	// Higher ratios: halfband chain + integer poly1 pre-stage + fractional poly0.
 	const std::vector<RxCase> cases = {
-		rx_auto(25.0, 4, anysoap::UsableBw::InFsDiv16),
-		rx_auto(31.7, 4, anysoap::UsableBw::InFsDiv64),
-		rx_auto(64.0, 8, anysoap::UsableBw::InFsDiv32),
-		rx_auto(110.0, 16, anysoap::UsableBw::InFsDiv32),
-		rx_auto(233.7, 16, anysoap::UsableBw::InFsDiv64),
+		rx_auto(25.0, 4, anysoap::UsableOBw::OutNyq85),
+		rx_auto(31.7, 4, anysoap::UsableOBw::OutNyq85),
+		rx_auto(64.0, 8, anysoap::UsableOBw::OutNyq85),
+		rx_auto(110.0, 16, anysoap::UsableOBw::OutNyq85),
+		rx_auto(233.7, 16, anysoap::UsableOBw::OutNyq85),
 	};
 	for(const RxCase& c : cases) {
 		rx_alias(c);

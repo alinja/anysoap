@@ -51,11 +51,11 @@ SoapySDR::Kwargs streamArgs;
 sdr.setup_rx(streamArgs);
 ```
 
-Create RX thread object and configure decimation. Here we create a stream with 1/16 usable bandwidth, with default 65 dB alias attenuation:
+Create RX thread object and configure decimation. Here we create a stream with 85% of the output Nyquist usable bandwidth, with default 65 dB alias attenuation:
 
 ```cpp
 anysoap::RxThread rx = anysoap::RxThread();
-rx.set_decimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16);
+rx.set_decimation(fs/fs_demod, anysoap::UsableOBw::OutNyq85);
 rx.start(&sdr, &rxCallBack);
 ```
 

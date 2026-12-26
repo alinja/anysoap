@@ -236,29 +236,23 @@ TEST(Rx_DecimationHighRatios,
 	"ratios above the single-poly function limit use two polyphase stages: output count follows the "
 	"requested total ratio, tone frequency moves by it, and set_decimation returns 0 for the split configuration")
 {
-	struct Case { double ratio; anysoap::UsableBw bw; const char* name; };
-	const Case cases[] = {
-		{150.0, anysoap::UsableBw::InFsDiv16, "DIV16"},
-		{250.0, anysoap::UsableBw::InFsDiv64, "DIV64"},
-		{1000.0, anysoap::UsableBw::InFsDiv16, "DIV16"},
-		{1000.0, anysoap::UsableBw::InFsDiv64, "DIV64"},
-	};
+	const double ratios[] = {250.0, 1000.0};
 	const size_t n_out = 2048;
-	for(const Case& c : cases) {
+	for(double ratio : ratios) {
 		for(double sign : {-1.0, 1.0}) {
-			set_context(cat("decimate by ", c.ratio, " ", c.name, " tone ", sign * 0.1,
+			set_context(cat("decimate by ", ratio, " tone ", sign * 0.1,
 				" -> expect ~", n_out, " output samples"));
-			const size_t n_in = static_cast<size_t>(std::ceil((n_out + kSkipTransient + 32) * c.ratio));
+			const size_t n_in = static_cast<size_t>(std::ceil((n_out + kSkipTransient + 32) * ratio));
 			const double f_out = sign * 0.1;
-			const std::vector<int16_t> input = tone_vector(n_in, f_out / c.ratio, 10000.0);
+			const std::vector<int16_t> input = tone_vector(n_in, f_out / ratio, 10000.0);
 			uint32_t q28 = 1;
 			RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& rx) {
-				q28 = rx.set_decimation(c.ratio, c.bw);
+				q28 = rx.set_decimation(ratio);
 			});
 			CHECK_EQ(q28, static_cast<uint32_t>(0));
 			const size_t out_n = out.data.size() / 2;
 			REQUIRE(out_n > kSkipTransient + 512);
-			CHECK_NEAR(static_cast<double>(out_n), n_in / c.ratio, 8.0);
+			CHECK_NEAR(static_cast<double>(out_n), n_in / ratio, 8.0);
 			CHECK_NEAR(estimate_freq(out.data.data(), out_n, kSkipTransient), f_out, kFreqTol);
 			CHECK_NEAR(gain_of(out.data, 10000.0), 1.0, 0.05);
 		}
@@ -276,7 +270,7 @@ TEST(Rx_DecimationSplitSelection,
 	for(double residual : residuals) {
 		const double total = 16.0 * residual;
 		anysoap::RxThread rx(kBlock);
-		uint32_t q28 = rx.set_decimation(total, anysoap::UsableBw::InFsDiv64);
+		uint32_t q28 = rx.set_decimation(total, anysoap::UsableOBw::OutNyq85);
 		set_context(cat("residual ", residual, " total ", total, " -> two-stage sentinel and rejected tune"));
 		CHECK_EQ(q28, static_cast<uint32_t>(0));
 		CHECK_THROWS_AS(rx.tune_decimation(0x20000000), std::runtime_error);
@@ -286,7 +280,7 @@ TEST(Rx_DecimationSplitSelection,
 		const double f_out = 0.08;
 		const std::vector<int16_t> input = tone_vector(n_in, f_out / total, 10000.0);
 		RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& configure) {
-			configure.set_decimation(total, anysoap::UsableBw::InFsDiv64);
+			configure.set_decimation(total, anysoap::UsableOBw::OutNyq85);
 		});
 		const size_t out_n = out.data.size() / 2;
 		REQUIRE(out_n > kSkipTransient + n_out / 2);
@@ -297,68 +291,50 @@ TEST(Rx_DecimationSplitSelection,
 
 	set_context("residual 15.0 total 240 -> single stage, returns ratio and remains tunable");
 	anysoap::RxThread rx(kBlock);
-	const uint32_t q28 = rx.set_decimation(240.0, anysoap::UsableBw::InFsDiv64);
+	const uint32_t q28 = rx.set_decimation(240.0, anysoap::UsableOBw::OutNyq85);
 	CHECK(q28 != static_cast<uint32_t>(0));
 	CHECK_NO_THROW(rx.tune_decimation(0x70000000));
 }
 
-TEST(Rx_DecimationBandwidthFallback,
-	"RxThread::set_decimation halfband fallback for a bandwidth with fewer stages",
-	"the legacy halfband selection may exceed the largest chain a bandwidth supports; the largest "
-	"supported halfband chain is used and the residual ratio is factored into the polyphase stages")
+TEST(Rx_DecimationHalfbandChain,
+	"RxThread::set_decimation halfband chain uses up to 16 stages from the output bandwidth",
+	"ratios between 8 and 120 use the 16x halfband chain when available and leave a residual up to "
+	"15 in the single fractional polyphase stage, so they return a tunable ratio and stream")
 {
-	set_context("total 100 on the default DIV16 bandwidth: hb 8 x single-stage 12.5");
-	{
+	const double ratios[] = {100.0, 150.0, 200.0};
+	const size_t n_out = 256;
+	for(double ratio : ratios) {
+		set_context(cat("total ", ratio, " -> hb 16 x single-stage ", ratio / 16.0));
 		anysoap::RxThread rx(kBlock);
-		const uint32_t q28 = rx.set_decimation(100.0);
+		const uint32_t q28 = rx.set_decimation(ratio);
 		CHECK(q28 != static_cast<uint32_t>(0));
 		CHECK_NO_THROW(rx.tune_decimation(0x70000000));
-	}
 
-	set_context("total 200 on DIV16: hb 8 x integer 15 x fractional 1.6667, output streams");
-	{
-		anysoap::RxThread rx(kBlock);
-		const uint32_t q28 = rx.set_decimation(200.0, anysoap::UsableBw::InFsDiv16);
-		CHECK_EQ(q28, static_cast<uint32_t>(0));
-		CHECK_THROWS_AS(rx.tune_decimation(0x70000000), std::runtime_error);
-
-		const size_t n_out = 256;
-		const size_t n_in = static_cast<size_t>(std::ceil((n_out + kSkipTransient + 32) * 200.0));
+		const size_t n_in = static_cast<size_t>(std::ceil((n_out + kSkipTransient + 32) * ratio));
 		const double f_out = 0.08;
-		const std::vector<int16_t> input = tone_vector(n_in, f_out / 200.0, 10000.0);
-		RxResult out = run_rx(input, kBlock, [](anysoap::RxThread& configure) {
-			configure.set_decimation(200.0, anysoap::UsableBw::InFsDiv16);
+		const std::vector<int16_t> input = tone_vector(n_in, f_out / ratio, 10000.0);
+		RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& configure) {
+			configure.set_decimation(ratio);
 		});
 		const size_t out_n = out.data.size() / 2;
 		REQUIRE(out_n > kSkipTransient + n_out / 2);
-		CHECK_NEAR(static_cast<double>(out_n), n_in / 200.0, 16.0);
+		CHECK_NEAR(static_cast<double>(out_n), n_in / ratio, 16.0);
 		CHECK_NEAR(estimate_freq(out.data.data(), out_n, kSkipTransient), f_out, kFreqTol);
-	}
-
-	set_context("total 1800 on DIV16 is the hb8 x 225 maximum; 1801 is rejected");
-	{
-		anysoap::RxThread rx(kBlock);
-		CHECK_NO_THROW(rx.set_decimation(1800.0, anysoap::UsableBw::InFsDiv16));
-		CHECK_THROWS_AS(rx.set_decimation(1801.0, anysoap::UsableBw::InFsDiv16), std::runtime_error);
 	}
 }
 
 TEST(Rx_DecimationCapacity,
-	"RxThread::set_decimation two-phase capacity and bandwidth fallback",
-	"integer poly1 and fractional poly0 each stay <= 15, so the maximum residual is 225; "
-	"the largest supported halfband chain depends on the bandwidth; ratios above that fail cleanly")
+	"RxThread::set_decimation two-phase capacity",
+	"integer poly1 and fractional poly0 each stay <= 15 and the halfband chain is always capped at "
+	"16, so the maximum total ratio is 3600 and ratios above that fail cleanly")
 {
 	anysoap::RxThread rx(kBlock);
-	set_context("total 3600 on DIV64: hb 16 x integer 15 x fractional 15 is accepted");
-	CHECK_NO_THROW(rx.set_decimation(3600.0, anysoap::UsableBw::InFsDiv64));
-	set_context("total 3601 on DIV64 exceeds hb16 x 225");
-	CHECK_THROWS_AS(rx.set_decimation(3601.0, anysoap::UsableBw::InFsDiv64), std::runtime_error);
-	set_context("total 1000 on DIV8 exceeds hb4 x 225 = 900");
-	CHECK_THROWS_AS(rx.set_decimation(1000.0, anysoap::UsableBw::InFsDiv8), std::runtime_error);
-	set_context("total 450 on DIV4 is the maximum hb2 x 225");
-	CHECK_NO_THROW(rx.set_decimation(450.0, anysoap::UsableBw::InFsDiv4));
-	set_context("total 451 on DIV4 exceeds capacity");
-	CHECK_THROWS_AS(rx.set_decimation(451.0, anysoap::UsableBw::InFsDiv4), std::runtime_error);
+	set_context("total 3600: hb 16 x integer 15 x fractional 15 is accepted");
+	CHECK_NO_THROW(rx.set_decimation(3600.0));
+	set_context("total 3601 exceeds hb16 x 225");
+	CHECK_THROWS_AS(rx.set_decimation(3601.0), std::runtime_error);
+	set_context("total 2000 is accepted within the 3600 limit");
+	CHECK_NO_THROW(rx.set_decimation(2000.0));
 }
 
 TEST(Rx_ShiftThenDecimate,

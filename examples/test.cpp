@@ -176,7 +176,7 @@ int main(int argc, char *argv[])
 		// Rxthread organizes the sample processing in RX direction
 		anysoap::RxThread rx = anysoap::RxThread();
 		rx.set_compensator();
-		rx.set_decimation(2.0/0.2); //default UsableBw::InFsDiv16
+		rx.set_decimation(2.0/0.2); //default UsableOBw::OutNyq85
 		//rx.set_decimation_hb(8, anysoap::UsableBw::InFsDiv16); rx.set_decimation_poly(0x14070000);
 		//rx.set_decimation_hb(4, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x28700000);
 		//rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x50300000);

@@ -217,7 +217,7 @@ int main(int argc, char *argv[])
 		rx.set_frequency_shift(offtune_khz*1000.0/fs);
 		
 		// Setup decimation from SDR sample rate to fixed multiple of audio sample rate
-		rx.set_decimation(fs/fs_demod, anysoap::UsableBw::InFsDiv16); 
+		rx.set_decimation(fs/fs_demod, anysoap::UsableOBw::OutNyq85); 
 		rx.start(&sdr, &rxCallBack);
 
 		// Start audio output thread after a delay, assuming callback has pushed already
