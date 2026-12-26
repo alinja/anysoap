@@ -168,9 +168,9 @@ TEST(Lifecycle_Rx_Restart,
 }
 
 TEST(Lifecycle_Rx_RestartConfiguration,
-	"RxThread::start after stop, and stop() releasing the configured DSP stages",
-	"configuration set before a restart takes effect, and stop() clears the previous one: a shift "
-	"configured for one run is gone in the next run unless it is configured again")
+	"RxThread::start after stop, and clear_decimation() releasing configured DSP stages",
+	"configuration set before a restart takes effect and survives stop(); clear_decimation() "
+	"clears it so the next run is unshifted")
 {
 	const size_t kCapture = 4096;
 	reset_fake_with_rx_tone(kTone, kAmp);
@@ -179,17 +179,21 @@ TEST(Lifecycle_Rx_RestartConfiguration,
 	RxProbe probe;
 	anysoap::RxThread rx(kBlock);
 
-	struct Run { const char* what; bool configure; double shift; double expected; };
+	enum class Action { Configure, Keep, Clear };
+	struct Run { const char* what; Action action; double shift; double expected; };
 	const Run runs[] = {
-		{"shift +0.1 configured", true, +0.10, kTone + 0.10},
-		{"no configuration after stop() -> unshifted", false, 0.0, kTone},
-		{"shift -0.1 configured", true, -0.10, kTone - 0.10},
+		{"shift +0.1 configured", Action::Configure, +0.10, kTone + 0.10},
+		{"no configuration after stop() -> shift persists", Action::Keep, 0.0, kTone + 0.10},
+		{"after clear_decimation() -> unshifted", Action::Clear, 0.0, kTone},
+		{"shift -0.1 configured", Action::Configure, -0.10, kTone - 0.10},
 	};
 
 	for(const Run& r : runs) {
 		set_context(cat(r.what, " -> expect tone at ", r.expected));
-		if(r.configure) {
+		if(r.action == Action::Configure) {
 			rx.set_frequency_shift(r.shift);
+		} else if(r.action == Action::Clear) {
+			rx.clear_decimation();
 		}
 		probe.begin_run(kCapture);
 		rx.start(&sdr, &probe);
@@ -252,10 +256,12 @@ TEST(Lifecycle_Rx_DoubleStop,
 
 TEST(Lifecycle_Rx_RestartWithoutReconfigure,
 	"RxThread::start again without reconfiguring stages",
-	"after stop() releases the configured filters, a new start() still streams (passthrough) "
-	"because stop() resets the stage counter")
+	"a configured decimation survives stop() and still applies on the next start(); after "
+	"clear_decimation() the next start() streams passthrough")
 {
-	reset_fake_with_rx_tone(kTone, kAmp);
+	const size_t kCapture = 4096;
+	const double tone = 0.01;
+	reset_fake_with_rx_tone(tone, kAmp);
 	anysoap::Soapy sdr("driver=fake");
 	sdr.setup_rx();
 	RxProbe probe;
@@ -263,16 +269,27 @@ TEST(Lifecycle_Rx_RestartWithoutReconfigure,
 
 	rx.set_decimation(16, anysoap::UsableOBw::OutNyq85);
 
-	set_context("first run with decimation configured");
-	rx.start(&sdr, &probe);
-	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
-	rx.stop();
+	struct Run { const char* what; bool clear; double expected; };
+	const Run runs[] = {
+		{"first run with decimation by 16 configured", false, wrap_freq(tone * 16.0)},
+		{"restart without reconfiguring -> still decimated by 16", false, wrap_freq(tone * 16.0)},
+		{"after clear_decimation() -> passthrough", true, tone},
+	};
 
-	set_context("second run without reconfiguring: still streams (passthrough)");
-	probe.begin_run();
-	rx.start(&sdr, &probe);
-	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
-	rx.stop();
+	for(const Run& r : runs) {
+		set_context(cat(r.what, " -> expect tone at ", r.expected));
+		if(r.clear) {
+			rx.clear_decimation();
+		}
+		probe.begin_run(kCapture);
+		rx.start(&sdr, &probe);
+		REQUIRE(probe.wait_for_samples(kCapture, kTimeout));
+		rx.stop();
+
+		const std::vector<int16_t> head = probe.head();
+		REQUIRE_EQ(head.size(), kCapture * 2);
+		CHECK_NEAR(estimate_freq(head.data(), kCapture, kSkipTransient), r.expected, kFreqTol);
+	}
 }
 
 TEST(Lifecycle_Rx_CallbackMetadata,
@@ -328,41 +345,56 @@ TEST(Lifecycle_Rx_IntegerPolySetter,
 
 TEST(Lifecycle_Rx_IntegerPolyStageRestart,
 	"RxThread start/stop with integer pre-stage configured directly and by set_decimation",
-	"a pipe with halfband + integer poly1 + fractional poly0 streams, stop() releases all "
-	"stages so a restart is passthrough, and reconfiguring including an auto high-ratio setup streams again")
+	"a pipe with halfband + integer poly1 + fractional poly0 keeps its decimation across stop() "
+	"and clear_decimation() resets it; reconfiguring with an auto high-ratio setup streams again")
 {
-	reset_fake_with_rx_tone(kTone, kAmp);
+	const double tone = 0.001;
+	const size_t kCapture = 4096;
+	reset_fake_with_rx_tone(tone, kAmp);
 	anysoap::Soapy sdr("driver=fake");
 	sdr.setup_rx();
 	RxProbe probe;
 	anysoap::RxThread rx(kBlock);
 
-	set_context("run 1: halfband 2 + integer 5 + fractional 2 (total 20)");
 	rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv16);
 	rx.set_decimation_poly_i(5);
 	rx.set_decimation_poly(0x20000000);
-	rx.start(&sdr, &probe);
-	REQUIRE(probe.wait_for_samples(200, kTimeout));
-	rx.stop();
 
-	set_context("run 2: no reconfiguration after stop -> passthrough");
-	probe.begin_run();
-	rx.start(&sdr, &probe);
-	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
-	rx.stop();
+	struct Run {
+		const char* what;
+		bool configure;
+		bool clear;
+		double expected;
+	};
+	const Run runs[] = {
+		{"run 1: halfband 2 + integer 5 + fractional 2 (total 20)", false, false, wrap_freq(tone * 20.0)},
+		{"run 2: no reconfiguration after stop -> total 20 persists", false, false, wrap_freq(tone * 20.0)},
+		{"run 3: set_decimation(300) configures halfband + integer + fractional stages", true, false, wrap_freq(tone * 300.0)},
+		{"run 4: after stop, total 300 persists", false, false, wrap_freq(tone * 300.0)},
+		{"run 5: after clear_decimation() -> passthrough", false, true, tone},
+	};
 
-	set_context("run 3: set_decimation(300) configures halfband + integer + fractional stages");
-	probe.begin_run();
-	rx.set_decimation(300, anysoap::UsableOBw::OutNyq85);
-	rx.start(&sdr, &probe);
-	REQUIRE(probe.wait_for_samples(50, kTimeout));
-	rx.stop();
+	for(const Run& r : runs) {
+		set_context(cat(r.what, " -> expect tone at ", r.expected));
+		if(r.configure) {
+			rx.set_decimation(300, anysoap::UsableOBw::OutNyq85);
+		} else if(r.clear) {
+			rx.clear_decimation();
+		}
+		probe.begin_run(kCapture);
+		rx.start(&sdr, &probe);
+		REQUIRE(probe.wait_for_samples(kCapture, kTimeout));
+		rx.stop();
 
-	set_context("run 4: after stop, stages are gone again -> passthrough");
-	probe.begin_run();
-	rx.start(&sdr, &probe);
-	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
-	rx.stop();
+		const std::vector<int16_t> head = probe.head();
+		REQUIRE_EQ(head.size(), kCapture * 2);
+		CHECK_NEAR(estimate_freq(head.data(), kCapture, kSkipTransient), r.expected, kFreqTol);
+	}
+
+	set_context("clear_decimation() can be called repeatedly on a fresh object");
+	anysoap::RxThread fresh(kBlock);
+	CHECK_NO_THROW(fresh.clear_decimation());
+	CHECK_NO_THROW(fresh.clear_decimation());
 }
 
 TEST(Lifecycle_Rx_IntegerPolyTuneRejected,

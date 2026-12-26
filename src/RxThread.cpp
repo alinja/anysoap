@@ -134,6 +134,7 @@ RxThread::RxThread(size_t block_size) :
 RxThread::~RxThread() 
 {
 	stop();
+	clear_decimation();
 	delete[] m_dec_buffer0;
 	delete[] m_dec_buffer1;
 }
@@ -361,6 +362,45 @@ uint32_t RxThread::set_decimation(double ratio, UsableOBw obw, BwSpec spec)
 	return poly1_ratio ? 0 : poly0_decimation_ratio_q28;
 }
 
+void RxThread::clear_decimation()
+{
+	std::lock_guard<std::mutex> lock(m_mtx);
+	m_hb_decimate_stages = 0;
+	if(m_dec_h3) {
+		delete m_dec_h3;
+		m_dec_h3 = 0;
+	}
+	if(m_dec_h2) {
+		delete m_dec_h2;
+		m_dec_h2 = 0;
+	}
+	if(m_dec_h1) {
+		delete m_dec_h1;
+		m_dec_h1 = 0;
+	}
+	if(m_dec_h0) {
+		delete m_dec_h0;
+		m_dec_h0 = 0;
+	}
+	if(m_dec_poly1) {
+		delete m_dec_poly1;
+		m_dec_poly1 = 0;
+	}
+	if(m_dec_poly0) {
+		delete m_dec_poly0;
+		m_dec_poly0 = 0;
+	}
+	m_decimation_ratio_q28 = 0x10000000;
+	if(m_iq_mod) {
+		delete m_iq_mod;
+		m_iq_mod = 0;
+	}
+	if(m_comp) {
+		delete m_comp;
+		m_comp = 0;
+	}
+}
+
 // For fast fine-tuning without filter update
 void RxThread::tune_decimation(uint32_t decimationRatio_q28)
 {
@@ -399,51 +439,14 @@ void RxThread::start(Soapy *soapy, RxCallbackIf* cb)
 
 void RxThread::stop()
 {
-	{
-		std::unique_lock<std::mutex> lock(m_mtx_thread);
-		m_stop_flag = true;
+	std::unique_lock<std::mutex> lock(m_mtx_thread);
+	m_stop_flag = true;
 
-		if(m_worker.joinable()) {
-			//lock.unlock();
-			m_worker.join();
-			m_soapy = 0;
-			m_cb = 0;
-		}
-	}
-
-	std::lock_guard<std::mutex> lock(m_mtx);
-	m_hb_decimate_stages = 0;
-	if(m_dec_h3) {
-		delete m_dec_h3;
-		m_dec_h3 = 0;
-	}
-	if(m_dec_h2) {
-		delete m_dec_h2;
-		m_dec_h2 = 0;
-	}
-	if(m_dec_h1) {
-		delete m_dec_h1;
-		m_dec_h1 = 0;
-	}
-	if(m_dec_h0) {
-		delete m_dec_h0;
-		m_dec_h0 = 0;
-	}
-	if(m_dec_poly1) {
-		delete m_dec_poly1;
-		m_dec_poly1 = 0;
-	}
-	if(m_dec_poly0) {
-		delete m_dec_poly0;
-		m_dec_poly0 = 0;
-	}
-	if(m_iq_mod) {
-		delete m_iq_mod;
-		m_iq_mod = 0;
-	}
-	if(m_comp) {
-		delete m_comp;
-		m_comp = 0;
+	if(m_worker.joinable()) {
+		//lock.unlock();
+		m_worker.join();
+		m_soapy = 0;
+		m_cb = 0;
 	}
 }
 

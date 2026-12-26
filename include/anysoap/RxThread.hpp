@@ -25,8 +25,10 @@
 //
 // Lifecycle:
 // * start() throws std::invalid_argument for a null Soapy or callback, and std::runtime_error if already started.
-// * stop() joins the worker and releases all configured processing stages, so configure again before restarting.
-//   The thread can be started again after stop().
+// * stop() joins the worker and clears the device/callback references, but keeps the configured processing
+//   stages, so a later start() reuses them. The thread can be started again after stop().
+// * clear_decimation() releases all configured processing stages (halfband, polyphase, IQ modulator,
+//   compensator) so the next run is passthrough.
 // * Errors inside the worker (stream not set up, activation refused, device closed under the running thread)
 //   end the worker and are reported on stderr; stop() still works. stop the thread before closing the device.
 //
@@ -66,6 +68,8 @@ public:
 	void set_decimation_poly(uint32_t decimationRatio_q28);
 	// Returns the final fractional polyphase ratio q28, or 0 when the integer pre-stage is used
 	uint32_t set_decimation(double ratio, UsableOBw obw=UsableOBw::OutNyq85, BwSpec spec=BwSpec::Pass02Attn65);
+	// Clear all configured RX processing stages and return to passthrough
+	void clear_decimation();
 	void tune_decimation(uint32_t decimationRatio_q28);
 	void start(Soapy *soapy, RxCallbackIf* cb);
 	void stop();
