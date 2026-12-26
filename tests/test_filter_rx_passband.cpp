@@ -6,7 +6,7 @@ using namespace anysoap_test;
 
 TEST(Filter_Rx_Passband_Halfband,
 	"anysoap::RxThread::set_decimation_hb -> HalfbandDecimator chain (full RX pipe, no polyphase)",
-	"gain is flat within +-0.10 dB over the usable band +-fs_in/(2N), for tones of both signs, "
+	"gain is flat within +-0.20 dB over the usable band +-fs_in/(2N), for tones of both signs, "
 	"for each ratio and bandwidth; a swapped I/Q or wrong coefficients in a stage fail")
 {
 	for(const RxCase& c : halfband_cases()) {
@@ -16,7 +16,7 @@ TEST(Filter_Rx_Passband_Halfband,
 
 TEST(Filter_Rx_Passband_Polyphase,
 	"anysoap::RxThread::set_decimation_poly -> PolyDecimator (full RX pipe, no halfband)",
-	"gain is flat within +-0.10 dB over +-85% of the output Nyquist, for tones of both signs, "
+	"gain is flat within +-0.20 dB over +-85% of the output Nyquist, for tones of both signs, "
 	"for integer and fractional ratios")
 {
 	for(const RxCase& c : polyphase_cases()) {
@@ -26,7 +26,7 @@ TEST(Filter_Rx_Passband_Polyphase,
 
 TEST(Filter_Rx_Passband_Auto,
 	"anysoap::RxThread::set_decimation -> HalfbandDecimator chain + PolyDecimator (full RX pipe)",
-	"gain is flat within +-0.10 dB over the usable band of the pipe set_decimation builds "
+	"gain is flat within +-0.20 dB over the usable band of the pipe set_decimation builds "
 	"(the narrower of the halfband and polyphase bands)")
 {
 	for(const RxCase& c : auto_cases()) {

@@ -48,7 +48,7 @@ void set_context(const std::string& context)
 {
 	g_context = context;
 	if(!context.empty()) {
-		std::cout << "    case: " << context << std::endl;
+		std::cout << "    case:   " << context << std::endl;
 	}
 }
 

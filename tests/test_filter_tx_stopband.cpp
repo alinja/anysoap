@@ -6,7 +6,7 @@ using namespace anysoap_test;
 
 TEST(Filter_Tx_ImageRejection,
 	"anysoap::TxThread::set_interpolation -> PolyInterpolator (full TX pipe)",
-	"every image of a tone in the usable band, at (k + f)/ratio, is at least 55 dB below the wanted "
+	"every image of a tone in the usable band, at (k + f)/ratio, is at least 65 dB below the wanted "
 	"tone, within 1 dB measurement allowance")
 {
 	for(double ratio : tx_filter_ratios()) {

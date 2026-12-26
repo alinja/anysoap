@@ -56,6 +56,47 @@ inline std::string fixed(double v, int prec, bool sign = false)
 	return os.str();
 }
 
+// Fixed-width case/result columns shared by the passband and alias/image tests. The case line
+// columns are case name, ratio and usable band; the result line columns are measured, limit,
+// [allowance,] margin and result. The third case column (usable) starts where the third result
+// column (allowance for alias/image, margin for passband) starts.
+constexpr int kCaseNameWidth = 16;
+constexpr int kRatioWidth = 10;
+constexpr int kMeasuredWidth = 16;
+constexpr int kLimitWidth = 10;
+constexpr int kThirdWidth = 10;
+constexpr int kMarginWidth = 10;
+
+inline std::string case_line(const std::string& name, const std::string& ratio, const std::string& usable)
+{
+	std::ostringstream os;
+	os << std::left << std::setw(kCaseNameWidth) << name << ' ' << std::setw(kRatioWidth) << ratio << ' ' << usable;
+	return os.str();
+}
+
+inline std::string passband_note(double measured_db, double limit_db, double margin_db, bool ok)
+{
+	std::ostringstream os;
+	os << std::left << std::setw(kMeasuredWidth) << (fixed(measured_db, 4) + " dB") << ' '
+		<< std::setw(kLimitWidth) << ("<=" + fixed(limit_db, 2) + " dB") << ' '
+		<< std::setw(kThirdWidth) << (fixed(margin_db, 4) + " dB") << ' '
+		<< (ok ? "PASS" : "FAIL");
+	return os.str();
+}
+
+inline std::string alias_note(double measured_db, double limit_db, double allowance_db, double margin_db,
+	bool floor_limited, bool ok)
+{
+	std::ostringstream os;
+	const std::string measured = std::string(floor_limited ? ">=" : "") + fixed(measured_db, 1) + " dB";
+	os << std::left << std::setw(kMeasuredWidth) << measured << ' '
+		<< std::setw(kLimitWidth) << (">=" + fixed(limit_db, 1) + " dB") << ' '
+		<< std::setw(kThirdWidth) << (fixed(allowance_db, 1) + " dB") << ' '
+		<< std::setw(kMarginWidth) << (fixed(margin_db, 1, margin_db > 0.0) + " dB") << ' '
+		<< (ok ? "PASS" : "FAIL");
+	return os.str();
+}
+
 // ---- RX ----
 
 enum class RxKind { Halfband, Polyphase, IntegerPolyphase, Auto };
@@ -218,8 +259,7 @@ inline ToneRun run_rx_tone(const RxCase& c, const RxPlan& plan, double f_in, dou
 inline void rx_passband(const RxCase& c)
 {
 	const RxPlan plan = plan_for(c);
-	set_context(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect gain within +-", kPassbandLimitDb,
-		" dB over +-", fixed(plan.edge, 4)));
+	set_context(case_line(c.name, "R=" + fixed(plan.ratio, 3), "usable +-" + fixed(plan.edge, 4)));
 
 	const double fractions[] = {-1.0, -0.8, -0.6, -0.4, -0.2, 0.2, 0.4, 0.6, 0.8, 1.0};
 	double lo = 1e9;
@@ -235,9 +275,10 @@ inline void rx_passband(const RxCase& c)
 			pass(cat("out ", fixed(g, 4, true), " (in ", fixed(f_in, 5, true), "): gain ", fixed(gain_db, 4, true), " dB"));
 		}
 	}
-	const bool ok = std::max(hi, -lo) <= kPassbandLimitDb;
-	note(cat("[", c.name, "] R=", fixed(plan.ratio, 3), " usable +-", fixed(plan.edge, 4), " of output rate: gain ",
-		fixed(lo, 4, true), " .. ", fixed(hi, 4, true), " dB, limit +-", fixed(kPassbandLimitDb, 2), "  ", ok ? "ok" : "FAIL"));
+	const double worst_dev = std::max(hi, -lo);
+	const double margin = kPassbandLimitDb - worst_dev;
+	const bool ok = worst_dev <= kPassbandLimitDb;
+	note(passband_note(worst_dev, kPassbandLimitDb, margin, ok));
 	CHECK_LE(-lo, kPassbandLimitDb);
 	CHECK_LE(hi, kPassbandLimitDb);
 }
@@ -344,8 +385,7 @@ inline std::vector<AliasPoint> alias_points(const RxPlan& plan)
 inline void rx_alias(const RxCase& c)
 {
 	const RxPlan plan = plan_for(c);
-	set_context(cat(c.name, " (R=", fixed(plan.ratio, 3), ") -> expect aliases landing in +-", fixed(plan.edge, 4),
-		" at least ", plan.alias_db, " dB down (allowance ", kAliasAllowanceDb, ")"));
+	set_context(case_line(c.name, "R=" + fixed(plan.ratio, 3), "usable +-" + fixed(plan.edge, 4)));
 
 	const std::vector<AliasPoint> points = alias_points(plan);
 	REQUIRE(!points.empty());
@@ -355,8 +395,14 @@ inline void rx_alias(const RxCase& c)
 	bool floor_limited = false;
 	for(const AliasPoint& p : points) {
 		const ToneRun r = run_rx_tone(c, plan, p.f_in, p.g, kAliasOut);
-		const bool limited = r.amp < 2.0 * r.floor;
-		const double attn = to_db(kToneAmp / std::max(r.amp, r.floor));
+		const bool limited = r.amp <= 0.0 || r.amp < 2.0 * r.floor;
+		double attn = to_db(kToneAmp / r.amp);
+		if(limited) {
+			// Below the measurement floor only a lower bound is known. Cap it at the test floor so
+			// an exact-zero output does not turn into an infinite (or sentinel) value.
+			const double bound = r.floor > 0.0 ? to_db(kToneAmp / std::max(r.amp, r.floor)) : kAliasFloorDb;
+			attn = std::min(bound, kAliasFloorDb);
+		}
 		if(verbose()) {
 			pass(cat("k=", p.k, " m=", p.m, " j=", p.j, " lands at ", fixed(p.g, 4, true), " (in ", fixed(p.f_in, 5, true), "): ",
 				limited ? ">= " : "", fixed(attn, 1), " dB", limited ? " (measurement floor)" : ""));
@@ -367,13 +413,14 @@ inline void rx_alias(const RxCase& c)
 			floor_limited = limited;
 		}
 	}
+	if(verbose()) {
+		pass(cat("worst fold k=", where.k, " m=", where.m, " j=", where.j, " at ", fixed(where.g, 4, true), ", ",
+			points.size(), " points"));
+	}
 
 	const double margin = worst - plan.alias_db;
 	const bool ok = margin >= -kAliasAllowanceDb;
-	note(cat("[", c.name, "] R=", fixed(plan.ratio, 3), " usable +-", fixed(plan.edge, 4), " of output rate: alias worst ",
-		floor_limited ? ">= " : "", fixed(worst, 1), " dB (k=", where.k, " m=", where.m, " j=", where.j, " at ",
-		fixed(where.g, 4, true), "), spec >= ", fixed(plan.alias_db, 0), " (", fixed(margin, 1, true), " dB, ",
-		points.size(), " points)  ", ok ? "ok" : "FAIL"));
+	note(alias_note(worst, plan.alias_db, kAliasAllowanceDb, margin, floor_limited, ok));
 	CHECK_GE(worst, plan.alias_db - kAliasAllowanceDb);
 }
 
@@ -399,6 +446,18 @@ inline double tx_actual_ratio(uint32_t q28)
 {
 	return kUnitQ28 / q28;
 }
+
+inline double plan_tx_ratio(double ratio)
+{
+	anysoap::TxThread tx(kFilterBlock);
+	uint32_t q28 = 0;
+	{
+		QuietCout quiet;
+		q28 = tx.set_interpolation(ratio);
+	}
+	return tx_actual_ratio(q28);
+}
+
 
 // Runs a tone at f_in (cycles/sample of the TX input) thru a TX pipe interpolating by ratio and measures the wanted
 // tone and, when with_images is set, every image in the output.
@@ -439,8 +498,9 @@ inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double
 
 inline void tx_passband(double ratio)
 {
-	set_context(cat("Interp ", fixed(ratio, 2), " -> expect gain within +-", kPassbandLimitDb, " dB over +-",
-		kPolyUsableEdge, " of the input rate"));
+	const double planned = plan_tx_ratio(ratio);
+	set_context(case_line("Interp " + fixed(ratio, 2), "R=" + fixed(planned, 3),
+		"usable +-" + fixed(kPolyUsableEdge, 4)));
 
 	const double fractions[] = {-1.0, -0.8, -0.6, -0.4, -0.2, 0.2, 0.4, 0.6, 0.8, 1.0};
 	double lo = 1e9;
@@ -456,18 +516,19 @@ inline void tx_passband(double ratio)
 			pass(cat("in ", fixed(f_in, 4, true), " (out ", fixed(f_in / actual, 5, true), "): gain ", fixed(gain_db, 4, true), " dB"));
 		}
 	}
-	const bool ok = std::max(hi, -lo) <= kPassbandLimitDb;
-	note(cat("[Interp ", fixed(ratio, 2), "] R=", fixed(actual, 3), " usable +-", fixed(kPolyUsableEdge, 3),
-		" of input rate: gain ", fixed(lo, 4, true), " .. ", fixed(hi, 4, true), " dB, limit +-", fixed(kPassbandLimitDb, 2),
-		"  ", ok ? "ok" : "FAIL"));
+	const double worst_dev = std::max(hi, -lo);
+	const double margin = kPassbandLimitDb - worst_dev;
+	const bool ok = worst_dev <= kPassbandLimitDb;
+	note(passband_note(worst_dev, kPassbandLimitDb, margin, ok));
 	CHECK_LE(-lo, kPassbandLimitDb);
 	CHECK_LE(hi, kPassbandLimitDb);
 }
 
 inline void tx_images(double ratio)
 {
-	set_context(cat("Interp ", fixed(ratio, 2), " -> expect every image at least ", kPolyAliasDb,
-		" dB below the wanted tone (allowance ", kAliasAllowanceDb, ")"));
+	const double planned = plan_tx_ratio(ratio);
+	set_context(case_line("Interp " + fixed(ratio, 2), "R=" + fixed(planned, 3),
+		"usable +-" + fixed(kPolyUsableEdge, 4)));
 
 	const double fractions[] = {-1.0, -0.5, -0.12, 0.12, 0.5, 1.0};
 	double worst = 1e9;
@@ -491,13 +552,14 @@ inline void tx_images(double ratio)
 			worst_f = m.worst_image_f;
 		}
 	}
+	if(verbose()) {
+		pass(cat("worst image rejection at tone ", fixed(worst_in, 4, true), ", out ",
+			fixed(worst_f, 5, true), ", ", images, " images per tone"));
+	}
 
 	const double margin = worst - kPolyAliasDb;
 	const bool ok = margin >= -kAliasAllowanceDb;
-	note(cat("[Interp ", fixed(ratio, 2), "] R=", fixed(actual, 3), " usable +-", fixed(kPolyUsableEdge, 3),
-		" of input rate: image rejection worst ", fixed(worst, 1), " dB (tone ", fixed(worst_in, 4, true), ", image at ",
-		fixed(worst_f, 4, true), " of output rate), spec >= ", fixed(kPolyAliasDb, 0), " (", fixed(margin, 1, true),
-		" dB, ", images, " images per tone)  ", ok ? "ok" : "FAIL"));
+	note(alias_note(worst, kPolyAliasDb, kAliasAllowanceDb, margin, false, ok));
 	CHECK_GE(worst, kPolyAliasDb - kAliasAllowanceDb);
 }
 
@@ -587,17 +649,6 @@ inline void rx_clipping(const RxCase& c)
 		fixed(kClipToleranceLsb, 1), "), ", r.violations, " samples out of spec, ", r.wrapped, " wrapped, predicted peak ",
 		fixed(r.max_predicted, 1), " (at out ", fixed(r.at_freq, 4, true), ")  ", ok ? "ok" : "FAIL"));
 	CHECK_LE(r.max_diff, kClipToleranceLsb);
-}
-
-inline double plan_tx_ratio(double ratio)
-{
-	anysoap::TxThread tx(kFilterBlock);
-	uint32_t q28 = 0;
-	{
-		QuietCout quiet;
-		q28 = tx.set_interpolation(ratio);
-	}
-	return tx_actual_ratio(q28);
 }
 
 inline std::vector<int16_t> run_tx_clip_tone(double ratio, double f_in, double amp, size_t skip, size_t n_out,
