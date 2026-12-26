@@ -164,6 +164,7 @@ inline RxPlan make_rx_plan(const RxCase& c, uint32_t q28)
 		p.edge = std::min(p.edge, kPolyUsableEdge);
 		p.alias_db = std::min(p.alias_db, kPolyAliasDb);
 	}
+	p.alias_db = std::min(p.alias_db, kAliasFloorDb);
 	return p;
 }
 

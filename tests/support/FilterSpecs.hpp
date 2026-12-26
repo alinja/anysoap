@@ -25,9 +25,13 @@ constexpr double kPassbandLimitDb = 0.20;
 constexpr double kPolyUsableEdge = 0.425;
 constexpr double kPolyAliasDb = 65.0;
 
-// Alias levels are small tones (the 90 dB spec is below 1 LSB at the output), so the measurement is
+// Alias levels are small tones (the 99 dB spec is below 1 LSB at the output), so the measurement is
 // only this accurate. A result may miss its spec by this much and still pass.
 constexpr double kAliasAllowanceDb = 1.0;
+
+// The int16 output cannot verify alias levels below about this floor, so test expectations are
+// capped here (for example the single DIV32 halfband stage, nominally 99 dB).
+constexpr double kAliasFloorDb = 90.0;
 
 // Clipping check: a steady full-scale tone must come out linear, not wrapped or saturated. The same
 // tone at low level is scaled up and compared sample by sample; baseline rounding difference is <= 4 LSB.
@@ -60,14 +64,15 @@ inline int usable_bw_divisor(anysoap::UsableBw bw)
 	return 0;
 }
 
-// Halfband stage that is "input bandwidth fs/N" (HB_INPUT_BW_DIV_N_ATTNxx): alias attenuation in dB
+// Halfband stage that is "input bandwidth fs/N" (HB_INPUT_BW_DIV_N_ATTNxx): alias attenuation in dB.
+// RxThread uses the 99 dB DIV32 filter; the 55 dB DIV32 mode remains available for direct use.
 inline double halfband_stage_alias_db(int divisor)
 {
 	switch(divisor) {
 	case 4: return 70.0;
 	case 8: return 65.0;
 	case 16: return 85.0;
-	case 32: return 55.0;
+	case 32: return 99.0;
 	case 64: return 70.0;
 	}
 	return 0.0;

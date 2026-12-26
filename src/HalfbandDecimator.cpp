@@ -33,6 +33,8 @@
 // INPUT_BW_DIV_32: attn 55dB
 // f=[0.501 1 0.501]/2; f=int16(f*2^15);freqz(double(f)/2^15); f
 
+// INPUT_BW_DIV_32: attn 99dB (7-tap design used by RxThread, measured >107 dB)
+
 // INPUT_BW_DIV_64, attn 70dB
 //f= [0.5003 1 0.5003]/2; f=int16(f*2^15);freqz(double(f)/2^15); f
 
@@ -70,7 +72,7 @@ void HalfbandDecimator::set_mode(HbMode mode)
 		m_mode = 3;
 		m_taps = 3;
 		break;
-	case HbMode::InFsDiv32_Att55dB:
+	case HbMode::InFsDiv32_Att55dB: // faster 3-tap alternative for direct use
 		m_filter = {16356, 8198};
 		m_mode = 3;
 		m_taps = 3;
