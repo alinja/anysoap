@@ -83,6 +83,7 @@ public:
 			std::lock_guard<std::mutex> lock(m_mtx);
 			m_samples += n;
 			m_calls++;
+			m_last_requested = n;
 			flags = m_tx_flags;
 			timeNs = m_tx_time_ns;
 		}
@@ -112,6 +113,7 @@ public:
 
 	size_t samples() const { std::lock_guard<std::mutex> lock(m_mtx); return m_samples; }
 	size_t calls() const { std::lock_guard<std::mutex> lock(m_mtx); return m_calls; }
+	size_t last_requested() const { std::lock_guard<std::mutex> lock(m_mtx); return m_last_requested; }
 
 private:
 	mutable std::mutex m_mtx;
@@ -121,6 +123,7 @@ private:
 	double m_phase = 0.0; // only touched by the TX thread
 	size_t m_samples = 0;
 	size_t m_calls = 0;
+	size_t m_last_requested = 0;
 	int m_tx_flags = 0;
 	long long m_tx_time_ns = 0;
 };

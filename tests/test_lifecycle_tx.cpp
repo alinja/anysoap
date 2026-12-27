@@ -170,9 +170,9 @@ TEST(Lifecycle_Tx_Restart,
 }
 
 TEST(Lifecycle_Tx_RestartConfiguration,
-	"TxThread::start after stop, and stop() releasing the configured DSP stages",
-	"configuration set before a restart takes effect, and stop() clears the previous one: a shift "
-	"configured for one run is gone in the next run unless it is configured again")
+	"TxThread::start after stop, and stop() keeping the configured DSP stages",
+	"configuration set before a restart takes effect, and stop() keeps the previous one: a shift "
+	"configured for one run persists into the next run unless it is configured again")
 {
 	const size_t kCapture = 4096;
 	FakeSdrState& fake = fake_state();
@@ -185,8 +185,8 @@ TEST(Lifecycle_Tx_RestartConfiguration,
 	struct Run { const char* what; bool configure; double shift; double expected; };
 	const Run runs[] = {
 		{"shift +0.1 configured", true, +0.10, kTone + 0.10},
-		{"no configuration after stop() -> unshifted", false, 0.0, kTone},
-		{"shift -0.1 configured", true, -0.10, kTone - 0.10},
+		{"no configuration after stop() -> shift retained", false, +0.10, kTone + 0.10},
+		{"shift -0.1 reconfigured", true, -0.10, kTone - 0.10},
 	};
 
 	for(const Run& r : runs) {
@@ -259,9 +259,11 @@ TEST(Lifecycle_Tx_DoubleStop,
 
 TEST(Lifecycle_Tx_RestartWithoutReconfigure,
 	"TxThread::start again without reconfiguring stages",
-	"after stop() releases the configured interpolator, a new start() still streams "
-	"(passthrough) because stop() resets the stage counter")
+	"stop() keeps the configured interpolation, so a new start() streams with the retained x2 "
+	"interpolation: the callback is asked for block_size/2 samples per block, and the device "
+	"receives about twice as many samples as the callback produced")
 {
+	FakeSdrState& fake = fake_state();
 	reset_fake_for_free_tx();
 	anysoap::Soapy sdr("driver=fake");
 	sdr.setup_tx();
@@ -273,12 +275,50 @@ TEST(Lifecycle_Tx_RestartWithoutReconfigure,
 	set_context("first run with interpolation configured");
 	tx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	CHECK_EQ(probe.last_requested(), kBlock / 2);
 	tx.stop();
 
-	set_context("second run without reconfiguring: still streams (passthrough)");
+	set_context("second run without reconfiguring: retained x2 interpolation still active");
 	probe.begin_run();
+	fake.clear_tx();
 	tx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
+	CHECK_EQ(probe.last_requested(), kBlock / 2);
+	REQUIRE(fake.wait_for_tx_samples(kBlock * 2, kTimeout));
+	settle();
+	// x2 interpolation: the device total is about twice the callback total (one buffer may be in flight)
+	CHECK(fake.tx_total * 2 >= probe.samples() * 3);
+	tx.stop();
+}
+
+TEST(Lifecycle_Tx_ClearInterpolation,
+	"TxThread::clear_interpolation",
+	"clear_interpolation() on a never-configured thread is a no-op; after configuring interpolation "
+	"it resets to passthrough: the callback is asked for block_size samples again and the device "
+	"never receives more than the callback produced")
+{
+	FakeSdrState& fake = fake_state();
+	reset_fake_for_free_tx();
+	anysoap::Soapy sdr("driver=fake");
+	sdr.setup_tx();
+	TxProbe probe(kTone, kAmp);
+	anysoap::TxThread tx(kBlock);
+
+	set_context("clear_interpolation() on a never-configured thread");
+	tx.clear_interpolation(); // must not throw or crash
+
+	set_context("configure interpolation 2.0, then clear_interpolation()");
+	tx.set_interpolation(2.0);
+	tx.clear_interpolation();
+
+	set_context("start after clear: passthrough, callback asked for block_size samples");
+	fake.clear_tx();
+	tx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kBlock, kTimeout));
+	CHECK_EQ(probe.last_requested(), kBlock);
+	REQUIRE(fake.wait_for_tx_samples(kBlock, kTimeout));
+	// passthrough: the device total never exceeds the callback total
+	CHECK(fake.tx_total <= probe.samples());
 	tx.stop();
 }
 

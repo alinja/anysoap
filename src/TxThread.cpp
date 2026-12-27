@@ -22,22 +22,14 @@ int select_interpolation_hb_ratio(double ratio, uint32_t total_dec_q28)
 	//if(kHalfbandStageAttnDb < kRequiredAttnDb)
 	//	return 1;
 
-	return 1; //TODO hb filters not yet working
-
 	int hb_ratio = 1;
 	while(true) {
 		const int next_hb_ratio = hb_ratio * 2;
-		// Keep the residual polyphase ratio >= 1.
-		//if(static_cast<uint64_t>(total_dec_q28) * static_cast<uint64_t>(next) > kQ28Unit)
-		//	break;
 		double next_poly_ratio = ratio / next_hb_ratio;
-		if(next_poly_ratio <= 1.0)
+
+		if(next_poly_ratio < 64.0 * kTxUsableEdge)
 			break;
-		// First stage usable edge in cycles/sample of the TX input rate.
-		//if(ratio / (128.0 * hb_ratio) < kTxUsableEdge)
-		//	break;
-		if(next_poly_ratio < 64.0 * hb_ratio)
-			break;
+
 		hb_ratio = next_hb_ratio;
 	}
 	return hb_ratio;
@@ -50,10 +42,6 @@ TxThread::TxThread(size_t block_size) :
 {
 	m_soapy = 0;
 	m_cb = 0;
-	m_dec_h3 = 0;
-	m_dec_h2 = 0;
-	m_dec_h1 = 0;
-	m_dec_h0 = 0;
 	m_int_poly0 = 0;
 	m_dec_poly1 = 0;
 	m_comp = 0;
@@ -72,9 +60,10 @@ TxThread::TxThread(size_t block_size) :
 	m_int_buffers1 = new int16_t[m_block_size*2];
 }
 
-TxThread::~TxThread() 
+TxThread::~TxThread()
 {
 	stop();
+	clear_interpolation();
 	delete[] m_int_buffers0;
 	delete[] m_int_buffers1;
 }
@@ -110,6 +99,7 @@ void TxThread::_set_interpolation_hb(int hb_ratio)
 {
 	if(hb_ratio < 0 || (hb_ratio & (hb_ratio - 1)) != 0)
 		throw std::invalid_argument("TxThread::set_interpolation_hb: hb_ratio must be a positive power of two");
+	//TODO update callback_size
 
 	m_int_hb.clear();
 	if(hb_ratio <= 1)
@@ -160,10 +150,10 @@ void TxThread::_set_interpolation_poly(uint32_t total_dec_q28, uint32_t poly_dec
 		new_poly = new PolyInterpolator(poly_dec_q28, phase_bits); //2^8 = 60dB sin at nyquist
 	}
 
-	if(m_dec_poly1) {
+	/*if(m_dec_poly1) {
 		delete m_dec_poly1;
 		m_dec_poly1 = 0;
-	}
+	}*/
 	if(m_int_poly0) {
 		delete m_int_poly0;
 		m_int_poly0 = 0;
@@ -199,7 +189,7 @@ uint32_t TxThread::set_interpolation(double ratio, UsableBw bw )
 
 	std::cout << "TxThread::set_interpolation() hb_ratio = " << hb_ratio << " decimationRatio_q28 = " << (double)decimationRatio_q28/0x10000000 << std::endl;
 
-	return poly_decimationRatio_q28;
+	return decimationRatio_q28;
 }
 /*
 void TxThread::tune_decimation(uint32_t decimationRatio_q28)
@@ -250,32 +240,19 @@ void TxThread::stop()
 			m_cb = 0;
 		}
 	}
+}
+
+void TxThread::clear_interpolation()
+{
 	std::lock_guard<std::mutex> lock(m_mtx);
-	m_int_hb.clear();
-	if(m_dec_h3) {
-		delete m_dec_h3;
-		m_dec_h3 = 0;
-	}
-	if(m_dec_h2) {
-		delete m_dec_h2;
-		m_dec_h2 = 0;
-	}
-	if(m_dec_h1) {
-		delete m_dec_h1;
-		m_dec_h1 = 0;
-	}
-	if(m_dec_h0) {
-		delete m_dec_h0;
-		m_dec_h0 = 0;
-	}
-	if(m_dec_poly1) {
-		delete m_dec_poly1;
-		m_dec_poly1 = 0;
-	}
+
 	if(m_int_poly0) {
 		delete m_int_poly0;
 		m_int_poly0 = 0;
 	}
+	m_int_hb.clear();
+	m_decimation_ratio_q28 = 0x10000000;
+	m_callback_size = m_block_size;
 	if(m_iq_mod) {
 		delete m_iq_mod;
 		m_iq_mod = 0;
@@ -284,6 +261,10 @@ void TxThread::stop()
 		delete m_comp;
 		m_comp = 0;
 	}
+	/*if(m_dec_poly1) {
+		delete m_dec_poly1;
+		m_dec_poly1 = 0;
+	}*/
 }
 
 // Entry point of the worker thread. An exception must never leave a thread (it would terminate the
@@ -312,7 +293,6 @@ void TxThread::worker_loop()
 	int16_t* bufs[2] = {m_int_buffers0, m_int_buffers1};
 	int buf_idx_from = 0;
 	int buf_idx = 1;
-	//size_t buf_len =_blockSize;
 	size_t buf_len, buf_len_orig;
 	uint32_t m_decimation_ratio_q28_orig;
 
