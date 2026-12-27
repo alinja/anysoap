@@ -43,9 +43,9 @@ Create device object using an optional device string and configure using the nor
 ```cpp
 #include <anysoap/anysoap.hpp>
 
-anysoap::Soapy sdr("driver=rtlsdr");
-sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
-sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
+anysoap::Soapy sdr("driver=rtlsdr"); //or leave empty for default
+sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq_hz);
+sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs_hz);
 
 SoapySDR::Kwargs streamArgs;
 sdr.setup_rx(streamArgs);
@@ -55,13 +55,14 @@ Create RX thread object and configure decimation. Here we create a stream with 8
 
 ```cpp
 anysoap::RxThread rx = anysoap::RxThread();
-rx.set_decimation(fs/fs_demod, anysoap::UsableOBw::OutNyq85);
+rx.set_decimation(fs/fs_demod);
 rx.start(&sdr, &rxCallBack);
 ```
 
-The Callback object will receive calls in the RX thread. See example designs in examples/ for more complete example.
+The Callback object will receive calls in the RX thread. See for example examples/anysoap_radio.cpp for a more complete
+example of how to produce a properly performing setup.
 
-Transmit direction is stille wip.
+Transmit direction is still wip.
 
 ## Tests
 

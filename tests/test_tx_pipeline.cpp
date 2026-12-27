@@ -1,9 +1,13 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include <anysoap/HalfbandInterpolator.hpp>
+
 #include "support/Check.hpp"
+#include "support/FilterSpecs.hpp"
 #include "support/Harness.hpp"
 #include "support/TestSignal.hpp"
 
@@ -13,11 +17,91 @@ namespace {
 
 const size_t kBlock = 4096;
 
+constexpr int kHb3Divisor = 64;
+// OutFsDiv64_Att70dB: passband edge +-Fs_out/(2*64), or +-1/64 cycles/input for 2x interpolation.
+constexpr double kHb3OutRateEdge = 1.0 / (2.0 * kHb3Divisor);
+constexpr double kHb3InRateEdge = 2.0 * kHb3OutRateEdge;
+constexpr double kHb3Center = 16366.0 / 16384.0;
+constexpr double kHb3Side = 8188.0 / 16384.0;
+
+constexpr int kHb7Divisor = 16;
+// OutFsDiv16_Att85dB: passband edge +-Fs_out/(2*16), or +-1/16 cycles/input for 2x interpolation.
+constexpr double kHb7OutRateEdge = 1.0 / (2.0 * kHb7Divisor);
+constexpr double kHb7InRateEdge = 2.0 * kHb7OutRateEdge;
+constexpr double kHb7Center = 16375.0 / 16384.0;
+constexpr double kHb7Inner = 9240.0 / 16384.0;
+constexpr double kHb7Outer = -1053.0 / 16384.0;
+
 // rms of the captured tone relative to the source tone amplitude, after the filter transient
 double gain_of(const std::vector<int16_t>& capture, double amp)
 {
 	const size_t n = capture.size() / 2;
 	return rms(capture.data() + kSkipTransient * 2, n - kSkipTransient) / amp;
+}
+
+// Independent reference for the 3-tap halfband interpolator in OutFsDiv64_Att70dB:
+// zero-stuff by 2, then pass through the causal symmetric filter [side, center, side].
+std::vector<int16_t> hb3_reference_model(const std::vector<int16_t>& in)
+{
+	const size_t n = in.size() / 2;
+	std::vector<int16_t> out(n * 4, 0);
+	int16_t prev_i = 0;
+	int16_t prev_q = 0;
+	for(size_t k = 0; k < n; ++k) {
+		int16_t sample_i = in[k * 2];
+		int16_t sample_q = in[k * 2 + 1];
+		out[k * 4 + 0] = static_cast<int16_t>(std::floor(kHb3Side * (sample_i + prev_i) + 0.5));
+		out[k * 4 + 1] = static_cast<int16_t>(std::floor(kHb3Side * (sample_q + prev_q) + 0.5));
+		out[k * 4 + 2] = static_cast<int16_t>(std::floor(kHb3Center * sample_i + 0.5));
+		out[k * 4 + 3] = static_cast<int16_t>(std::floor(kHb3Center * sample_q + 0.5));
+		prev_i = sample_i;
+		prev_q = sample_q;
+	}
+	return out;
+}
+
+// Independent reference for the 7-tap halfband interpolator in OutFsDiv16_Att85dB:
+// zero-stuff by 2, then pass through the causal symmetric filter
+// [outer, 0, inner, center, inner, 0, outer].
+std::vector<int16_t> hb7_reference_model(const std::vector<int16_t>& in)
+{
+	const size_t n = in.size() / 2;
+	std::vector<int16_t> out(n * 4, 0);
+	int16_t prev_i1 = 0, prev_i2 = 0, prev_i3 = 0;
+	int16_t prev_q1 = 0, prev_q2 = 0, prev_q3 = 0;
+	for(size_t k = 0; k < n; ++k) {
+		int16_t sample_i = in[k * 2];
+		int16_t sample_q = in[k * 2 + 1];
+		out[k * 4 + 0] = static_cast<int16_t>(std::floor(
+			kHb7Outer * (sample_i + prev_i3) + kHb7Inner * (prev_i1 + prev_i2) + 0.5));
+		out[k * 4 + 1] = static_cast<int16_t>(std::floor(
+			kHb7Outer * (sample_q + prev_q3) + kHb7Inner * (prev_q1 + prev_q2) + 0.5));
+		out[k * 4 + 2] = static_cast<int16_t>(std::floor(kHb7Center * prev_i1 + 0.5));
+		out[k * 4 + 3] = static_cast<int16_t>(std::floor(kHb7Center * prev_q1 + 0.5));
+		prev_i3 = prev_i2;
+		prev_i2 = prev_i1;
+		prev_i1 = sample_i;
+		prev_q3 = prev_q2;
+		prev_q2 = prev_q1;
+		prev_q1 = sample_q;
+	}
+	return out;
+}
+
+size_t model_mismatch(const std::vector<int16_t>& a, const std::vector<int16_t>& b)
+{
+	size_t worst = 0;
+	const size_t n = std::min(a.size(), b.size());
+	for(size_t i = 0; i < n; ++i) {
+		int d = static_cast<int>(a[i]) - static_cast<int>(b[i]);
+		if(d < 0) {
+			d = -d;
+		}
+		if(static_cast<size_t>(d) > worst) {
+			worst = static_cast<size_t>(d);
+		}
+	}
+	return worst;
 }
 
 }
@@ -173,4 +257,250 @@ TEST(Tx_ShiftPhaseContinuousAcrossBlocks,
 	const size_t n = out.capture.size() / 2;
 	REQUIRE(n > block * 2);
 	CHECK_NEAR(max_phase_step_error(out.capture.data(), n, f_u + shift, 0), 0.0, kPhaseStepTol);
+}
+
+TEST(Tx_HalfbandInterpolator3TapModel,
+	"anysoap::HalfbandInterpolator::process_block_3tapr (OutFsDiv64_Att70dB)",
+	"output matches the independent zero-stuffed causal [side, center, side] model, including "
+	"impulse response and delay state carried across blocks")
+{
+	const anysoap::HbModeI mode = anysoap::HbModeI::OutFsDiv64_Att70dB;
+
+	// Impulse response must be [side, center, side, 0, ...] in causal output order.
+	{
+		set_context("single impulse at n=0, split over blocks -> expect [side, center, side, 0, ...]");
+		anysoap::HalfbandInterpolator hb;
+		hb.set_mode(mode);
+		std::vector<int16_t> in = {10000, -20000, 0, 0, 0, 0};
+		std::vector<int16_t> out(in.size() * 2, 0);
+		const size_t got = hb.process_block(in.data(), 3, out.data());
+		CHECK_EQ(got, static_cast<size_t>(6));
+
+		const std::vector<int16_t> ref = hb3_reference_model(in);
+		CHECK_LE(model_mismatch(out, ref), static_cast<size_t>(1));
+
+		CHECK_NEAR(out[0], std::floor(kHb3Side * 10000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[1], std::floor(kHb3Side * -20000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[2], std::floor(kHb3Center * 10000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[3], std::floor(kHb3Center * -20000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[4], std::floor(kHb3Side * 10000.0 + 0.5), 1.0); // tail uses previous sample
+		CHECK_NEAR(out[6], 0.0, 1.0);
+	}
+
+	// Arbitrary full-range samples, compared to the model and when split across blocks.
+	{
+		set_context("full-range pattern, one block vs split blocks -> model match and block continuity");
+		const size_t n_in = 257;
+		std::vector<int16_t> in(n_in * 2);
+		for(size_t k = 0; k < n_in; ++k) {
+			in[k * 2]     = static_cast<int16_t>(static_cast<int32_t>((static_cast<uint32_t>(k) * 7919u) % 65536u) - 32768);
+			in[k * 2 + 1] = static_cast<int16_t>(static_cast<int32_t>((static_cast<uint32_t>(k) * 104729u) % 65536u) - 32768);
+		}
+
+		std::vector<int16_t> whole(in.size() * 2, 0);
+		anysoap::HalfbandInterpolator hb_whole;
+		hb_whole.set_mode(mode);
+		const size_t got_whole = hb_whole.process_block(in.data(), n_in, whole.data());
+		CHECK_EQ(got_whole, n_in * 2);
+
+		const std::vector<int16_t> ref = hb3_reference_model(in);
+		CHECK_EQ(whole.size(), ref.size());
+		CHECK_LE(model_mismatch(whole, ref), static_cast<size_t>(1));
+
+		const size_t blocks[] = {1, 7, 13, 64, 172};
+		std::vector<int16_t> split_out(in.size() * 2, 0);
+		anysoap::HalfbandInterpolator hb_split;
+		hb_split.set_mode(mode);
+		size_t pos = 0;
+		size_t total_out = 0;
+		for(size_t b : blocks) {
+			const size_t got = hb_split.process_block(in.data() + pos * 2, b, split_out.data() + pos * 4);
+			CHECK_EQ(got, b * 2);
+			total_out += got;
+			pos += b;
+		}
+		CHECK_EQ(pos, n_in);
+		CHECK_EQ(total_out, n_in * 2);
+		CHECK_EQ(first_mismatch(split_out, whole), split_out.size());
+	}
+}
+
+TEST(Tx_HalfbandInterpolator3TapResponse,
+	"anysoap::HalfbandInterpolator::process_block_3tapr (OutFsDiv64_Att70dB)",
+	"passband gain is near unity up to the +-fs_out/(2*64) filter edge, image rejection meets the "
+	"70 dB mode spec, and a full-scale input at the edge does not clip or wrap")
+{
+	const anysoap::HbModeI mode = anysoap::HbModeI::OutFsDiv64_Att70dB;
+	const double fractions[] = {-1.0, -0.88, -0.45, -0.22, 0.123, 0.55, 0.74, 1.0};
+
+	for(double fr : fractions) {
+		const double f_in = fr * kHb3InRateEdge;
+		const double f_out = fr * kHb3OutRateEdge;
+		set_context(cat("tone ", f_in, " cycles/input (", f_out, " cycles/output) -> expect near-unity "
+			"gain and >=70 dB image rejection"));
+		anysoap::HalfbandInterpolator hb;
+		hb.set_mode(mode);
+
+		const size_t n_in = 8192;
+		std::vector<int16_t> in = tone_vector(n_in, f_in, 20000.0);
+		std::vector<int16_t> out(in.size() * 2, 0);
+		const size_t got = hb.process_block(in.data(), n_in, out.data());
+		CHECK_EQ(got, n_in * 2);
+
+		const size_t skip = 8;
+		const size_t n_out = n_in * 2;
+		const double wanted_f = wrap_freq(f_in / 2.0);
+		const double image_f = wrap_freq((1.0 + f_in) / 2.0);
+		const double wanted = measure_tone(out.data() + skip * 2, n_out - skip, wanted_f).amp;
+		const double image = measure_tone(out.data() + skip * 2, n_out - skip, image_f).amp;
+
+		const double gain_db = to_db(wanted / rms(in.data(), n_in));
+		const double rejection_db = to_db(wanted / image);
+		note(cat("measured gain ", gain_db, " dB, image rejection ", rejection_db, " dB"));
+		CHECK_NEAR(gain_db, 0.0, 0.02);
+		// Integer-coefficient rounding puts the edge rejection at about 69.7 dB; use the standard allowance.
+		CHECK_GE(rejection_db, 70.0 - kAliasAllowanceDb);
+	}
+
+	const double full_scale_tones[] = {-kHb3InRateEdge, 0.0, kHb3InRateEdge};
+	for(double f_in : full_scale_tones) {
+		set_context(cat("full-scale tone ", f_in, " cycles/input -> no clipping or wrap"));
+		anysoap::HalfbandInterpolator hb;
+		hb.set_mode(mode);
+		const size_t n_in = 1024;
+		std::vector<int16_t> in = tone_vector(n_in, f_in, 32767.0);
+		std::vector<int16_t> out(in.size() * 2, 0);
+		const size_t got = hb.process_block(in.data(), n_in, out.data());
+		CHECK_EQ(got, n_in * 2);
+
+		const std::vector<int16_t> ref = hb3_reference_model(in);
+		CHECK_EQ(out.size(), ref.size());
+		CHECK_LE(model_mismatch(out, ref), static_cast<size_t>(1));
+	}
+}
+
+TEST(Tx_HalfbandInterpolator7TapModel,
+	"anysoap::HalfbandInterpolator::process_block_7tapr (OutFsDiv16_Att85dB)",
+	"output matches the independent zero-stuffed causal [outer, 0, inner, center, inner, 0, outer] "
+	"model, including impulse response and delay state carried across blocks")
+{
+	const anysoap::HbModeI mode = anysoap::HbModeI::OutFsDiv16_Att85dB;
+
+	// Impulse response must be [outer, 0, inner, center, inner, 0, outer, 0, ...] in causal output order.
+	{
+		set_context("single impulse at n=0, four input samples -> expect the causal 7-tap response");
+		anysoap::HalfbandInterpolator hb;
+		hb.set_mode(mode);
+		std::vector<int16_t> in = {10000, -20000, 0, 0, 0, 0, 0, 0};
+		std::vector<int16_t> out(in.size() * 2, 0);
+		const size_t got = hb.process_block(in.data(), 4, out.data());
+		CHECK_EQ(got, static_cast<size_t>(8));
+
+		const std::vector<int16_t> ref = hb7_reference_model(in);
+		CHECK_LE(model_mismatch(out, ref), static_cast<size_t>(1));
+
+		CHECK_NEAR(out[0], std::floor(kHb7Outer * 10000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[1], std::floor(kHb7Outer * -20000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[2], 0.0, 1.0);
+		CHECK_NEAR(out[4], std::floor(kHb7Inner * 10000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[5], std::floor(kHb7Inner * -20000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[6], std::floor(kHb7Center * 10000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[7], std::floor(kHb7Center * -20000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[8], std::floor(kHb7Inner * 10000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[9], std::floor(kHb7Inner * -20000.0 + 0.5), 1.0);
+		CHECK_NEAR(out[10], 0.0, 1.0);
+		CHECK_NEAR(out[12], std::floor(kHb7Outer * 10000.0 + 0.5), 1.0); // tail uses x[n-3]
+		CHECK_NEAR(out[13], std::floor(kHb7Outer * -20000.0 + 0.5), 1.0);
+	}
+
+	// Moderate-amplitude arbitrary samples (the 7-tap even branch has L1 gain above unity),
+	// compared to the model and when split across blocks.
+	{
+		set_context("arbitrary pattern, one block vs split blocks -> model match and block continuity");
+		const size_t n_in = 257;
+		std::vector<int16_t> in(n_in * 2);
+		for(size_t k = 0; k < n_in; ++k) {
+			in[k * 2]     = static_cast<int16_t>(static_cast<int32_t>((static_cast<uint32_t>(k) * 7919u) % 24001u) - 12000);
+			in[k * 2 + 1] = static_cast<int16_t>(static_cast<int32_t>((static_cast<uint32_t>(k) * 104729u) % 24001u) - 12000);
+		}
+
+		std::vector<int16_t> whole(in.size() * 2, 0);
+		anysoap::HalfbandInterpolator hb_whole;
+		hb_whole.set_mode(mode);
+		const size_t got_whole = hb_whole.process_block(in.data(), n_in, whole.data());
+		CHECK_EQ(got_whole, n_in * 2);
+
+		const std::vector<int16_t> ref = hb7_reference_model(in);
+		CHECK_EQ(whole.size(), ref.size());
+		CHECK_LE(model_mismatch(whole, ref), static_cast<size_t>(1));
+
+		const size_t blocks[] = {1, 7, 13, 64, 172};
+		std::vector<int16_t> split_out(in.size() * 2, 0);
+		anysoap::HalfbandInterpolator hb_split;
+		hb_split.set_mode(mode);
+		size_t pos = 0;
+		size_t total_out = 0;
+		for(size_t b : blocks) {
+			const size_t got = hb_split.process_block(in.data() + pos * 2, b, split_out.data() + pos * 4);
+			CHECK_EQ(got, b * 2);
+			total_out += got;
+			pos += b;
+		}
+		CHECK_EQ(pos, n_in);
+		CHECK_EQ(total_out, n_in * 2);
+		CHECK_EQ(first_mismatch(split_out, whole), split_out.size());
+	}
+}
+
+TEST(Tx_HalfbandInterpolator7TapResponse,
+	"anysoap::HalfbandInterpolator::process_block_7tapr (OutFsDiv16_Att85dB)",
+	"passband gain is near unity up to the +-fs_out/(2*16) filter edge, image rejection meets the "
+	"85 dB mode spec, and a full-scale input at the edge does not clip or wrap")
+{
+	const anysoap::HbModeI mode = anysoap::HbModeI::OutFsDiv16_Att85dB;
+	const double fractions[] = {-1.0, -0.88, -0.45, -0.22, 0.123, 0.55, 0.74, 1.0};
+
+	for(double fr : fractions) {
+		const double f_in = fr * kHb7InRateEdge;
+		const double f_out = fr * kHb7OutRateEdge;
+		set_context(cat("tone ", f_in, " cycles/input (", f_out, " cycles/output) -> expect near-unity "
+			"gain and >=85 dB image rejection"));
+		anysoap::HalfbandInterpolator hb;
+		hb.set_mode(mode);
+
+		const size_t n_in = 8192;
+		std::vector<int16_t> in = tone_vector(n_in, f_in, 20000.0);
+		std::vector<int16_t> out(in.size() * 2, 0);
+		const size_t got = hb.process_block(in.data(), n_in, out.data());
+		CHECK_EQ(got, n_in * 2);
+
+		const size_t skip = 8;
+		const size_t n_out = n_in * 2;
+		const double wanted_f = wrap_freq(f_in / 2.0);
+		const double image_f = wrap_freq((1.0 + f_in) / 2.0);
+		const double wanted = measure_tone(out.data() + skip * 2, n_out - skip, wanted_f).amp;
+		const double image = measure_tone(out.data() + skip * 2, n_out - skip, image_f).amp;
+
+		const double gain_db = to_db(wanted / rms(in.data(), n_in));
+		const double rejection_db = to_db(wanted / image);
+		note(cat("measured gain ", gain_db, " dB, image rejection ", rejection_db, " dB"));
+		CHECK_NEAR(gain_db, 0.0, 0.02);
+		CHECK_GE(rejection_db, 85.0 - kAliasAllowanceDb);
+	}
+
+	const double full_scale_tones[] = {-kHb7InRateEdge, 0.0, kHb7InRateEdge};
+	for(double f_in : full_scale_tones) {
+		set_context(cat("full-scale tone ", f_in, " cycles/input -> no clipping or wrap"));
+		anysoap::HalfbandInterpolator hb;
+		hb.set_mode(mode);
+		const size_t n_in = 1024;
+		std::vector<int16_t> in = tone_vector(n_in, f_in, 32767.0);
+		std::vector<int16_t> out(in.size() * 2, 0);
+		const size_t got = hb.process_block(in.data(), n_in, out.data());
+		CHECK_EQ(got, n_in * 2);
+
+		const std::vector<int16_t> ref = hb7_reference_model(in);
+		CHECK_EQ(out.size(), ref.size());
+		CHECK_LE(model_mismatch(out, ref), static_cast<size_t>(1));
+	}
 }

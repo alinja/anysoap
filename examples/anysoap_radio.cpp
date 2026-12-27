@@ -184,7 +184,9 @@ int main(int argc, char *argv[])
 	(void)argc;
 	(void)argv;
 	try {
-		// FM radio decoding to audio rate
+		//
+		// FM radio decoding to audio rate (as an example callback consuming the received samples)
+		//
 		gFmDemod = new FmDemodulator(75000.0/fs_demod);
 		gFmDecoder = new FmRadioMpxDecoder();
 		gDecim = new anysoap::PolyDecimator(0x60000000, 1);
@@ -193,17 +195,20 @@ int main(int argc, char *argv[])
 		// Audio output
 		gAlsa = new AlsaThread("default", 48000, 2);
 
-		// Soapy device settings
+		//
+		// Soapy device and decimation pipeline setup
+		//
 		anysoap::Soapy sdr;
 		
 		// First choose center freq and analog BW so that desired signal fits in +/-BW/2
 		sdr.locked()->setFrequency(SOAPY_SDR_RX, 0, rx_freq + offtune_khz*1000.0);
 		sdr.locked()->setBandwidth(SOAPY_SDR_RX, 0, 0.5e6);
 		
-		// Choose samplerate so high that analog filter attenuates aliases by a desired amount (see your chip specs)
-		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);   // 2. choose sample rate
+		// Choose samplerate so high that analog filter attenuates signals 
+		// from alias frequencies by a desired amount (see your sdr/chip specs)
+		sdr.locked()->setSampleRate(SOAPY_SDR_RX, 0, fs);
 		
-		// Choose gain so that anything from analog BW doesn't clip at ADC
+		// Choose gain so that everything in analog BW window fits in baseband ADC dynamic range (to avoid clipping)
 		sdr.locked()->setGain(SOAPY_SDR_RX, 0, 85.0);
 
 		// Setup the Soapy stream level
