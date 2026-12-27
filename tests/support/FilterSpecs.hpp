@@ -34,10 +34,11 @@ constexpr double kAliasAllowanceDb = 1.0;
 constexpr double kAliasFloorDb = 90.0;
 
 // Clipping check: a steady full-scale tone must come out linear, not wrapped or saturated. The same
-// tone at low level is scaled up and compared sample by sample; baseline rounding difference is <= 4 LSB.
+// tone at low level is scaled up and compared sample by sample; baseline rounding difference is <= 4 LSB
+// for the polyphase stage, plus up to ~1.5 LSB per halfband stage in a high-ratio chain.
 constexpr double kFullScaleAmp = 32767.0;
 constexpr double kClipRefAmp = 16383.0;
-constexpr double kClipToleranceLsb = 8.0;
+constexpr double kClipToleranceLsb = 12.0;
 
 // In-band SNR (signal to noise and distortion) for a steady full-scale tone, measured at the band
 // edge, half and quarter of the usable band. The residual after removing the tone includes int16

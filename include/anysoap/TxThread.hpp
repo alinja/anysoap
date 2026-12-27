@@ -2,10 +2,12 @@
 #define ANYSOAP_TX_THREAD_HPP
 #include <thread>
 #include <atomic>
+#include <vector>
 
 #include <anysoap/Soapy.hpp>
 #include <anysoap/PolyDecimator.hpp>
 #include <anysoap/HalfbandDecimator.hpp>
+#include <anysoap/HalfbandInterpolator.hpp>
 #include <anysoap/IqCompensator.hpp>
 #include <anysoap/IqModulator.hpp>
 #include <anysoap/RxThread.hpp>
@@ -52,6 +54,7 @@ public:
 	//void set_compensator(bool dc = true);
 	void set_frequency_shift(double shift_normalized);
 	//void set_decimation_hb(int ratio, UsableBw bw);
+	void set_interpolation_hb(int hb_ratio);
 	void set_interpolation_poly(uint32_t decimationRatio_q28);
 	uint32_t set_interpolation(double ratio, UsableBw bw=UsableBw::InFsDiv16);
 	//void tune_decimation(uint32_t decimationRatio_q28);
@@ -61,6 +64,8 @@ public:
 private:
 	void worker_function();
 	void worker_loop();
+	void _set_interpolation_hb(int hb_ratio);
+	void _set_interpolation_poly(uint32_t total_dec_q28, uint32_t poly_dec_q28);
 
 	std::mutex m_mtx;          //protects processing states
 	std::mutex m_mtx_thread;   //protects thread state
@@ -68,13 +73,14 @@ private:
 	std::atomic<bool> m_stop_flag;
 	Soapy* m_soapy;
 	uint32_t m_decimation_ratio_q28;
-	int m_hb_decimate_stages;
 	size_t m_block_size;
 	size_t m_callback_size;
 	int m_read_time_out;
 	
-	int16_t* m_dec_buffer1;
-	int16_t* m_dec_buffer0;
+	int16_t* m_int_buffers0;
+	int16_t* m_int_buffers1;
+
+	std::vector<HalfbandInterpolator> m_int_hb;
 
 	IqModulator* m_iq_mod;
 	IqCompensator* m_comp;

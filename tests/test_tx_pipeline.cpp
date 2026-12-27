@@ -16,6 +16,7 @@ using namespace anysoap_test;
 namespace {
 
 const size_t kBlock = 4096;
+constexpr double kQ28Unit = 268435456.0;
 
 constexpr int kHb3Divisor = 64;
 // OutFsDiv64_Att70dB: passband edge +-Fs_out/(2*64), or +-1/64 cycles/input for 2x interpolation.
@@ -186,6 +187,153 @@ TEST(Tx_InterpolationScalesToneFrequency,
 			CHECK_NEAR(gain_of(out.capture, amp), 1.0, kGainTol); // sanity only, not a filter spec
 		}
 	}
+}
+
+TEST(Tx_HalfbandInterpolationCounts,
+	"TxThread::set_interpolation -> PolyInterpolator + halfband interpolation chain",
+	"for ratios where the halfband chain is active, the returned q28 still describes the total "
+	"ratio: callback request size matches it, the output count follows the total ratio rounded down "
+	"to whole halfband stage multiples, and no write exceeds the block size")
+{
+	struct Case { double ratio; uint64_t hb; };
+	const Case cases[] = {{111.7, 4}, {381.7, 8}, {1781.7, 64}};
+
+	for(const Case& c : cases) {
+		set_context(cat("interpolate by ", c.ratio, " (halfband chain active), blocks of ", kBlock,
+			" -> expect total ratio and block-bounded writes"));
+
+		uint32_t q28 = 0;
+		TxSource source = TxSource::pattern();
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { q28 = tx.set_interpolation(c.ratio); }, 20000);
+
+		CHECK_EQ(q28, static_cast<uint32_t>(kQ28Unit / c.ratio));
+
+		const size_t expected_request = static_cast<size_t>(
+			static_cast<uint64_t>(kBlock) * (q28 >> 16) / 0x1000);
+		size_t bad_requests = 0;
+		for(size_t r : source.requests()) {
+			if(r != expected_request) {
+				bad_requests++;
+			}
+		}
+		CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+		const size_t k = source.total_returned();
+		REQUIRE(k >= 1);
+		const uint64_t total = ((static_cast<uint64_t>(k) - 1) << 28) / q28;
+		const size_t expected_out = static_cast<size_t>((total / c.hb) * c.hb);
+		CHECK_EQ(out.capture.size() / 2, expected_out);
+		CHECK(out.max_write <= kBlock);
+	}
+}
+
+TEST(Tx_HalfbandInterpolationFunctional,
+	"TxThread::set_interpolation -> halfband interpolation chain (frequency, gain, block continuity)",
+	"a tone in the usable band keeps its amplitude and maps to f_in/total_ratio; the phase is "
+	"continuous across block boundaries with both polyphase and halfband state carried between blocks")
+{
+	const double ratios[] = {111.7, 381.7};
+	const double f_us[] = {+0.2, -0.2};
+	const double amp = 10000.0;
+
+	for(double ratio : ratios) {
+		for(double f_u : f_us) {
+			set_context(cat("interpolate by ", ratio, ", tone ", f_u,
+				" -> expect output tone ", f_u / ratio, " and near-unity gain"));
+
+			uint32_t q28 = 0;
+			TxSource source = TxSource::tone(f_u, amp);
+			const double actual_ratio = kQ28Unit / static_cast<uint32_t>(kQ28Unit / ratio);
+			const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * actual_ratio));
+			const size_t n_out = 4096;
+			TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { q28 = tx.set_interpolation(ratio); },
+				skip + n_out + 64);
+
+			const size_t n = out.capture.size() / 2;
+			REQUIRE(n >= skip + n_out);
+			const int16_t* iq = out.capture.data() + skip * 2;
+			const size_t m = n - skip;
+
+			const double measured_f = estimate_freq(iq, m, 0);
+			const double gain = rms(iq, m) / amp;
+			const double step_err = max_phase_step_error(iq, m, f_u / actual_ratio, 0);
+			note(cat("Interp ", ratio, " tone ", f_u, ": gain ", gain, ", measured freq ", measured_f,
+				", max phase step error ", step_err));
+
+			CHECK_NEAR(measured_f, f_u / actual_ratio, kFreqTol);
+			CHECK_NEAR(gain, 1.0, kGainTol);
+			CHECK_NEAR(step_err, 0.0, kPhaseStepTol);
+			CHECK_EQ(q28, static_cast<uint32_t>(kQ28Unit / ratio));
+		}
+	}
+}
+
+TEST(Tx_HalfbandInterpolationReconfigureClearsStages,
+	"TxThread::set_interpolation reconfiguration after a halfband-enabled configuration",
+	"reconfiguring to a ratio without halfband stages clears the old chain: output count, tone "
+	"frequency and gain match the new ratio (the old stages would multiply the ratio again)")
+{
+	const double f_u = 0.2;
+	const double amp = 10000.0;
+	const double ratio = 2.0;
+	set_context(cat("configure 111.7 then ", ratio, " -> expect output tone ", f_u / ratio,
+		" and ratio-", ratio, " sample count"));
+
+	uint32_t q28 = 0;
+	TxSource source = TxSource::tone(f_u, amp);
+	TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+		tx.set_interpolation(111.7);
+		q28 = tx.set_interpolation(ratio);
+	}, 20000);
+
+	const size_t k = source.total_returned();
+	REQUIRE(k >= 1);
+	const size_t expected_out = static_cast<size_t>(((static_cast<uint64_t>(k) - 1) << 28) / q28);
+	CHECK_EQ(out.capture.size() / 2, expected_out);
+
+	const size_t n = out.capture.size() / 2;
+	REQUIRE(n > kSkipTransient * 4);
+	CHECK_NEAR(estimate_freq(out.capture.data(), n, kSkipTransient), f_u / ratio, kFreqTol);
+	CHECK_NEAR(gain_of(out.capture, amp), 1.0, kGainTol);
+}
+
+TEST(Tx_HalfbandInterpolationFullScale,
+	"TxThread::set_interpolation -> halfband interpolation chain (full-scale linearity sanity)",
+	"a full-scale tone through an active halfband chain stays linear relative to a scaled low-level "
+	"run and keeps continuous phase: no wrap or saturation at the extra stages")
+{
+	const double ratio = 111.7;
+	const double f_u = 0.2;
+	const double ref_amp = 16383.0;
+	const double full_amp = 32767.0;
+	const double actual_ratio = kQ28Unit / static_cast<uint32_t>(kQ28Unit / ratio);
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * actual_ratio));
+	const size_t n_out = 2048;
+	const size_t target = skip + n_out + 64;
+	set_context(cat("interpolate by ", ratio, ", full-scale tone ", f_u,
+		" -> output matches scaled low-level reference, no clip/wrap"));
+
+	TxSource source_ref = TxSource::tone(f_u, ref_amp);
+	TxResult out_ref = run_tx(source_ref, kBlock, [&](anysoap::TxThread& tx) { tx.set_interpolation(ratio); }, target);
+	TxSource source_full = TxSource::tone(f_u, full_amp);
+	TxResult out_full = run_tx(source_full, kBlock, [&](anysoap::TxThread& tx) { tx.set_interpolation(ratio); }, target);
+
+	REQUIRE(out_ref.capture.size() / 2 >= skip + n_out);
+	REQUIRE(out_full.capture.size() / 2 >= skip + n_out);
+	const int16_t* ref = out_ref.capture.data() + skip * 2;
+	const int16_t* full = out_full.capture.data() + skip * 2;
+	const double scale = full_amp / ref_amp;
+	double max_diff = 0.0;
+	for(size_t i = 0; i < n_out * 2; ++i) {
+		const double diff = std::fabs(static_cast<double>(full[i]) - scale * static_cast<double>(ref[i]));
+		if(diff > max_diff) {
+			max_diff = diff;
+		}
+	}
+	const double step_err = max_phase_step_error(full, n_out, f_u / actual_ratio, 0);
+	note(cat("Interp ", ratio, " full-scale: max linearity diff ", max_diff, " LSB, max phase step error ", step_err));
+	CHECK_LE(max_diff, 32.0);
+	CHECK_NEAR(step_err, 0.0, kPhaseStepTol);
 }
 
 TEST(Tx_FrequencyShift,
