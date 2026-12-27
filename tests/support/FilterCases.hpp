@@ -90,7 +90,7 @@ inline std::vector<RxCase> high_ratio_cases()
 
 inline std::vector<double> tx_filter_ratios()
 {
-	return {2.0, 3.7, 5.01, 8.0, 9.71, 15.1, 39.7};
+	return {1.17, 2.0, 3.78, 5.01, 5.72, 7.73, 9.71, 15.1, 39.7, 111.7, 381.7, 1781.7};
 }
 
 }

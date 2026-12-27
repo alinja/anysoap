@@ -43,6 +43,7 @@ constexpr size_t kFilterBlock = 4096;
 constexpr double kToneAmp = 28000.0;   // -1.2 dBFS: best dynamic range for tiny alias tones, no overshoot
 constexpr size_t kPassbandOut = 8192;  // measured output samples per run
 constexpr size_t kAliasOut = 4096;
+constexpr double kTxImageSeparationBins = 12.0; // keep image spacing well outside the Hann sidelobe floor
 constexpr double kUnitQ28 = 268435456.0;
 
 inline std::string fixed(double v, int prec, bool sign = false)
@@ -469,11 +470,22 @@ inline double plan_tx_ratio(double ratio)
 }
 
 
+// Nearest image candidates are spaced by 1/ratio in output frequency. At high ratios that is only
+// a few bins in a fixed-length window, where Hann sidelobes of the wanted tone mask the image. Use
+// more output samples when needed so images are separated by at least kTxImageSeparationBins bins.
+inline size_t tx_image_out(double ratio)
+{
+	return std::max(kPassbandOut, static_cast<size_t>(std::ceil(kTxImageSeparationBins * ratio)));
+}
+
 // Runs a tone at f_in (cycles/sample of the TX input) thru a TX pipe interpolating by ratio and measures the wanted
-// tone and, when with_images is set, every image in the output.
+// tone and, when with_images is set, every image in the output. The filter transient is in input samples, so its
+// output length scales with the interpolation ratio.
 inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double& actual_ratio)
 {
-	const size_t target = kSkipTransient + kPassbandOut + 64;
+	const size_t n_out = with_images ? tx_image_out(ratio) : kPassbandOut;
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * ratio));
+	const size_t target = skip + n_out + 64;
 	uint32_t q28 = 0;
 	TxSource source = TxSource::tone(f_in, kToneAmp);
 	TxResult out = run_tx(source, kFilterBlock, [&](anysoap::TxThread& tx) {
@@ -482,20 +494,26 @@ inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double
 	}, target);
 	actual_ratio = tx_actual_ratio(q28);
 
-	REQUIRE(out.capture.size() / 2 >= kSkipTransient + kPassbandOut);
-	const int16_t* iq = out.capture.data() + 2 * kSkipTransient;
+	REQUIRE(out.capture.size() / 2 >= skip + n_out);
+	const int16_t* iq = out.capture.data() + 2 * skip;
 
+	const double wanted_f = wrap_freq(f_in / actual_ratio);
 	TxMeasure m;
-	m.wanted = measure_tone(iq, kPassbandOut, f_in / actual_ratio).amp;
+	m.wanted = measure_tone(iq, n_out, wanted_f).amp;
 	if(with_images) {
-		// Images of a tone at f_in are at (k + f_in)/ratio, k != 0, as far as they fit below Nyquist
+		// Images of a tone at f_in are at (k + f_in)/ratio, k != 0. Frequencies are modulo 1 in the
+		// sampled output, so wrap them into [-0.5, 0.5]: images above Nyquist fold into the output
+		// band and must be measured there. Only periodic copies landing on the wanted tone are skipped.
 		const int kmax = static_cast<int>(std::ceil(actual_ratio / 2)) + 1;
 		for(int k = -kmax; k <= kmax; k++) {
-			const double f = (k + f_in) / actual_ratio;
-			if(k == 0 || std::fabs(f) > 0.499) {
+			if(k == 0) {
 				continue;
 			}
-			const double a = measure_tone(iq, kPassbandOut, f).amp;
+			const double f = wrap_freq((k + f_in) / actual_ratio);
+			if(std::fabs(wrap_freq(f - wanted_f)) <= 1e-9) {
+				continue;
+			}
+			const double a = measure_tone(iq, n_out, f).amp;
 			m.images++;
 			if(a > m.worst_image) {
 				m.worst_image = a;
@@ -549,9 +567,8 @@ inline void tx_images(double ratio)
 	for(double fr : fractions) {
 		const double f_in = fr * kPolyUsableEdge;
 		const TxMeasure m = run_tx_tone(ratio, f_in, true, actual);
-		REQUIRE(m.images > 0);
 		const double rejection = to_db(m.wanted / std::max(m.worst_image, 1e-6));
-		images = m.images;
+		images += m.images;
 		if(verbose()) {
 			pass(cat("in ", fixed(f_in, 4, true), ": worst of ", m.images, " images ", fixed(rejection, 1),
 				" dB at out ", fixed(m.worst_image_f, 5, true)));
@@ -562,9 +579,10 @@ inline void tx_images(double ratio)
 			worst_f = m.worst_image_f;
 		}
 	}
+	REQUIRE(images > 0);
 	if(verbose()) {
 		pass(cat("worst image rejection at tone ", fixed(worst_in, 4, true), ", out ",
-			fixed(worst_f, 5, true), ", ", images, " images per tone"));
+			fixed(worst_f, 5, true), ", ", images, " image candidates measured"));
 	}
 
 	const double margin = worst - kPolyAliasDb;

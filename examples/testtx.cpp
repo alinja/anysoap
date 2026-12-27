@@ -138,8 +138,8 @@ size_t TestTxHandler::anysoap_tx_callback(int16_t* iq, size_t n, int& flags, lon
 
 	{
 		static constexpr double fm_tone_hz = 1000.0;
-		static constexpr double fm_deviation_hz = 0.200 * sample_rate_hz;
-		static constexpr double fm_offset_hz = 0.0;
+		static constexpr double fm_deviation_hz = 0.2031 * sample_rate_hz; //non-simple ratio
+		static constexpr double fm_offset_hz = 0.0 * 1000.0;
 
 		static double carrier_phase = 0.0;
 		static double tone_phase = -M_PI/2;
@@ -150,6 +150,7 @@ size_t TestTxHandler::anysoap_tx_callback(int16_t* iq, size_t n, int& flags, lon
 
 			int16_t sin_val = static_cast<int16_t>(std::lround(amplitude * std::cos(carrier_phase)));
 			int16_t cos_val = static_cast<int16_t>(std::lround(amplitude * std::sin(carrier_phase)));
+			//sin_val += 128; cos_val += 128; // dc-compensate 8-bit  hackrf
 			iq[i*2+0] = sin_val;
 			iq[i*2+1] = cos_val;
 			//iq[i*2+0] = sin_val + (int16_t)((cos_val&0xf) << 12)/8; //add prbs

@@ -114,7 +114,7 @@ static void usage(const char* prog)
 		<< "  -v, --verbose   also print every passing check with measured and expected values\n"
 		<< "  --list          list tests with the units they exercise and what they verify\n"
 		<< "  --no-fork       run tests in this process (for debuggers); a crash or hang then ends the run\n"
-		<< "  --timeout SEC   per-test time limit when forking, default 20\n"
+		<< "  --timeout SEC   per-test time limit when forking, default 120\n"
 		<< "  patterns        exact test names or fnmatch patterns, e.g. \"Rx_*\"; default is all tests\n"
 		<< "\n"
 		<< "By default every test runs in its own child process, so a crash, abort or hang is reported\n"
@@ -204,7 +204,7 @@ int main(int argc, char *argv[])
 
 	bool list = false;
 	bool fork_tests = true;
-	int timeout_s = 20;
+	int timeout_s = 120;
 	std::vector<const char*> patterns;
 	for(int i = 1; i < argc; i++) {
 		if(std::strcmp(argv[i], "-v") == 0 || std::strcmp(argv[i], "--verbose") == 0) {

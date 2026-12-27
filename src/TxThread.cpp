@@ -211,8 +211,11 @@ void TxThread::set_interpolation_poly(uint32_t decimationRatio_q28)
 	//m_hb_decimate_stages = 0;
 	//m_dec_poly1 = new PolyDecimator(0x40000000,1);
 
+	int phase_bits = 8;
+	if(decimationRatio_q28 < 0x00100000 )
+		phase_bits = 10;
 	if( decimationRatio_q28 != 0) {
-		m_int_poly0 = new PolyInterpolator(decimationRatio_q28, 8); //2^8 = 60dB sin at nyquist
+		m_int_poly0 = new PolyInterpolator(decimationRatio_q28, phase_bits); //2^8 = 60dB sin at nyquist
 	}
 	m_decimation_ratio_q28 = decimationRatio_q28;
 }

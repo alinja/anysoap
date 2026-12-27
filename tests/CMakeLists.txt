@@ -41,7 +41,7 @@ add_test(NAME anysoap_filter_rx_stopband_integer COMMAND anysoap_tests --timeout
 add_test(NAME anysoap_filter_rx_clipping COMMAND anysoap_tests --timeout 120 "Filter_Rx_Clipping_*")
 add_test(NAME anysoap_filter_rx_snr COMMAND anysoap_tests --timeout 120 "Filter_Rx_Snr_*")
 add_test(NAME anysoap_filter_tx_passband COMMAND anysoap_tests --timeout 120 "Filter_Tx_Passband")
-add_test(NAME anysoap_filter_tx_stopband COMMAND anysoap_tests --timeout 120 "Filter_Tx_ImageRejection")
+add_test(NAME anysoap_filter_tx_stopband COMMAND anysoap_tests --timeout 300 "Filter_Tx_ImageRejection")
 add_test(NAME anysoap_filter_tx_clipping COMMAND anysoap_tests --timeout 120 "Filter_Tx_Clipping")
 set_tests_properties(anysoap_rx anysoap_tx anysoap_lifecycle anysoap_usage anysoap_filter_measure
 	anysoap_filter_measure_sinad PROPERTIES TIMEOUT 120)
