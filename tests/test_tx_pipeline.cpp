@@ -336,6 +336,126 @@ TEST(Tx_HalfbandInterpolationFullScale,
 	CHECK_NEAR(step_err, 0.0, kPhaseStepTol);
 }
 
+TEST(Tx_HalfbandOnlyInterpolation,
+	"TxThread::set_interpolation_hb alone -> halfband interpolation chain",
+	"without a polyphase stage the halfband chain alone sets the total ratio: the callback request "
+	"follows the halfband factor, the output count is exactly factor * callback samples, the tone "
+	"lands at f_in/factor and no write exceeds the block size")
+{
+	const double amp = 10000.0;
+	const double f_u = 0.005; // inside the halfband passband (edge +-1/64 cycles/input)
+	for(int hb_ratio : {2, 4}) {
+		set_context(cat("set_interpolation_hb(", hb_ratio, ") only -> expect callback ", kBlock / hb_ratio,
+			" samples, output ", hb_ratio, "x callback, tone ", f_u / hb_ratio));
+
+		TxSource source = TxSource::tone(f_u, amp);
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+			tx.set_interpolation_hb(hb_ratio);
+		}, 20000);
+
+		const size_t expected_request = kBlock / hb_ratio;
+		size_t bad_requests = 0;
+		for(size_t r : source.requests()) {
+			if(r != expected_request) {
+				bad_requests++;
+			}
+		}
+		CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+		const size_t k = source.total_returned();
+		REQUIRE(k >= 1);
+		CHECK_EQ(out.capture.size() / 2, k * static_cast<size_t>(hb_ratio));
+		CHECK(out.max_write <= kBlock);
+
+		const size_t n = out.capture.size() / 2;
+		REQUIRE(n > kSkipTransient * 4);
+		CHECK_NEAR(estimate_freq(out.capture.data(), n, kSkipTransient), f_u / hb_ratio, kFreqTol);
+		CHECK_NEAR(gain_of(out.capture, amp), 1.0, kGainTol);
+	}
+}
+
+TEST(Tx_IndependentPolyAndHalfband,
+	"TxThread::set_interpolation_poly + set_interpolation_hb independently",
+	"a 4x polyphase stage and a 2x halfband stage set in either order give a total 8x ratio: the "
+	"callback request and output count follow the product and no write exceeds the block size "
+	"(this configuration used to overflow the block-size buffer)")
+{
+	const uint32_t poly_q28 = 0x04000000; // 4x polyphase
+	const int hb_ratio = 2;
+	const double amp = 10000.0;
+	const double f_u = 0.05; // 0.0125 cycles/sample after the polyphase stage, inside the HB passband
+
+	for(int order = 0; order < 2; ++order) {
+		set_context(order == 0 ? "poly 4x then hb 2x" : "hb 2x then poly 4x");
+
+		TxSource source = TxSource::tone(f_u, amp);
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+			if(order == 0) {
+				tx.set_interpolation_poly(poly_q28);
+				tx.set_interpolation_hb(hb_ratio);
+			} else {
+				tx.set_interpolation_hb(hb_ratio);
+				tx.set_interpolation_poly(poly_q28);
+			}
+		}, 20000);
+
+		const size_t expected_request = kBlock / (4 * hb_ratio);
+		size_t bad_requests = 0;
+		for(size_t r : source.requests()) {
+			if(r != expected_request) {
+				bad_requests++;
+			}
+		}
+		CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+		const size_t k = source.total_returned();
+		REQUIRE(k >= 1);
+		const uint64_t poly_out = ((static_cast<uint64_t>(k) - 1) << 28) / poly_q28;
+		CHECK_EQ(out.capture.size() / 2, static_cast<size_t>(poly_out * hb_ratio));
+		CHECK(out.max_write <= kBlock);
+
+		const size_t n = out.capture.size() / 2;
+		REQUIRE(n > kSkipTransient * 4);
+		CHECK_NEAR(estimate_freq(out.capture.data(), n, kSkipTransient), f_u / (4.0 * hb_ratio), kFreqTol);
+		CHECK_NEAR(gain_of(out.capture, amp), 1.0, kGainTol);
+	}
+}
+
+TEST(Tx_IndependentInterpolationInvalid,
+	"TxThread::set_interpolation_hb / set_interpolation_poly invalid configurations",
+	"non-power-of-two or out-of-range ratios throw std::invalid_argument, and a failed combination "
+	"with the other stage leaves the previous configuration intact")
+{
+	set_context("bad arguments are rejected");
+	anysoap::TxThread tx(kBlock);
+	CHECK_THROWS_AS(tx.set_interpolation_hb(3), std::invalid_argument);
+	CHECK_THROWS_AS(tx.set_interpolation_hb(0), std::invalid_argument);
+	CHECK_THROWS_AS(tx.set_interpolation_poly(0), std::invalid_argument);
+	CHECK_THROWS_AS(tx.set_interpolation_poly(0x20000000), std::invalid_argument);
+
+	set_context("poly 64x then set_interpolation_hb(128) -> throws, poly 64x still active");
+	const uint32_t poly_q28 = 0x00400000; // 64x polyphase
+	TxSource source = TxSource::pattern();
+	TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+		tx.set_interpolation_poly(poly_q28);
+		CHECK_THROWS_AS(tx.set_interpolation_hb(128), std::invalid_argument);
+	}, 20000);
+
+	const size_t request = kBlock * (poly_q28 >> 16) / 0x1000;
+	size_t bad_requests = 0;
+	for(size_t r : source.requests()) {
+		if(r != request) {
+			bad_requests++;
+		}
+	}
+	CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+	const size_t k = source.total_returned();
+	REQUIRE(k >= 1);
+	const uint64_t expected_out = ((static_cast<uint64_t>(k) - 1) << 28) / poly_q28;
+	CHECK_EQ(out.capture.size() / 2, static_cast<size_t>(expected_out));
+}
+
 TEST(Tx_FrequencyShift,
 	"TxThread::set_frequency_shift -> IqModulator (direction and size of the shift)",
 	"a tone moves by +shift and -shift (normalized to the sample rate), wrapping past +-0.5; "

@@ -56,7 +56,11 @@ public:
 	//void set_compensator(bool dc = true);
 	void set_frequency_shift(double shift_normalized);
 	//void set_decimation_hb(int ratio, UsableBw bw);
+	// Configure only the halfband interpolation chain factor (power of two; 1 disables it).
+	// The polyphase ratio is kept; the callback block size follows the combined ratio.
 	void set_interpolation_hb(int hb_ratio);
+	// Configure only the polyphase interpolation stage's own ratio in q28 (0x10000000 = 1x).
+	// The halfband chain is kept; the callback block size follows the combined ratio.
 	void set_interpolation_poly(uint32_t decimationRatio_q28);
 	uint32_t set_interpolation(double ratio, UsableBw bw=UsableBw::InFsDiv16);
 	//void tune_decimation(uint32_t decimationRatio_q28);
@@ -69,15 +73,15 @@ public:
 private:
 	void worker_function();
 	void worker_loop();
-	void _set_interpolation_hb(int hb_ratio);
-	void _set_interpolation_poly(uint32_t total_dec_q28, uint32_t poly_dec_q28);
+	bool _configure_interpolation(uint32_t poly_dec_q28, size_t hb_stages);
 
 	std::mutex m_mtx;          //protects processing states
 	std::mutex m_mtx_thread;   //protects thread state
 	std::thread m_worker;
 	std::atomic<bool> m_stop_flag;
 	Soapy* m_soapy;
-	uint32_t m_decimation_ratio_q28;
+	uint32_t m_poly_dec_q28;        // polyphase stage's own ratio (q28, 0x10000000 = 1x)
+	uint32_t m_decimation_ratio_q28; // effective total ratio (polyphase / halfband factor), q28
 	size_t m_block_size;
 	size_t m_callback_size;
 	int m_read_time_out;
