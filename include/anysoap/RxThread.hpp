@@ -5,7 +5,6 @@
 
 #include <anysoap/Soapy.hpp>
 #include <anysoap/PolyDecimator.hpp>
-#include <anysoap/PolyInterpolator.hpp>
 #include <anysoap/HalfbandDecimator.hpp>
 #include <anysoap/IqCompensator.hpp>
 #include <anysoap/IqModulator.hpp>
@@ -99,7 +98,6 @@ private:
 	HalfbandDecimator* m_dec_h0;
 	PolyDecimator* m_dec_poly1;
 	PolyDecimator* m_dec_poly0;
-	PolyInterpolator* m_test0;
 	RxCallbackIf* m_cb;
 };
 

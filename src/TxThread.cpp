@@ -58,7 +58,6 @@ TxThread::TxThread(size_t block_size) :
 	m_soapy = 0;
 	m_cb = 0;
 	m_int_poly0 = 0;
-	m_dec_poly1 = 0;
 	m_comp = 0;
 	m_iq_mod = 0;
 	m_int_buffers0 = nullptr;
@@ -202,8 +201,7 @@ uint32_t TxThread::set_interpolation(double ratio, UsableIBw ibw, IBwSpec spec)
 	if(!_configure_interpolation(poly_decimationRatio_q28, hb_stages))
 		throw std::invalid_argument("TxThread::set_interpolation: invalid ratio");
 
-	std::cout << "TxThread::set_interpolation() hb_ratio = " << hb_ratio
-		<< " poly_decimationRatio_q28 = " << poly_decimationRatio_q28 << std::endl;
+	std::cout << "TxThread::set_interpolation() hb_ratio = " << hb_ratio << " poly_decimationRatio_q28 = " << poly_decimationRatio_q28 << std::endl;
 
 	return poly_decimationRatio_q28;
 }
@@ -242,7 +240,6 @@ void TxThread::start(Soapy *soapy, TxCallbackIf* cb)
 		throw std::invalid_argument("TxThread::start: callback is null");
 	}
 
-	//std::lock_guard<std::mutex> lock(m_mtx);
 	std::lock_guard<std::mutex> lock(m_mtx_thread);
 	if(m_soapy) {
 		throw std::runtime_error("TxThread::start: already started");
@@ -259,14 +256,11 @@ void TxThread::start(Soapy *soapy, TxCallbackIf* cb)
 
 void TxThread::stop()
 {
-	//m_stop_flag = true;
 	{
-		//std::unique_lock<std::mutex> lock(m_mtx);
 		std::unique_lock<std::mutex> lock(m_mtx_thread);
 		m_stop_flag = true;
 
 		if(m_worker.joinable()) {
-			//lock.unlock();
 			m_worker.join();
 			m_soapy = 0;
 			m_cb = 0;
@@ -294,10 +288,6 @@ void TxThread::clear_interpolation()
 		delete m_comp;
 		m_comp = 0;
 	}
-	/*if(m_dec_poly1) {
-		delete m_dec_poly1;
-		m_dec_poly1 = 0;
-	}*/
 }
 
 // Entry point of the worker thread. An exception must never leave a thread (it would terminate the
@@ -321,8 +311,6 @@ void TxThread::worker_function()
 
 void TxThread::worker_loop()
 {
-	const int blocking = 1; //zero copy helps <10% on hackrf, rtlsdr
-	//size_t handle;
 	int16_t* bufs[2] = {m_int_buffers0, m_int_buffers1};
 	int buf_idx_from = 0;
 	int buf_idx = 1;
@@ -343,7 +331,6 @@ void TxThread::worker_loop()
 		// TODO(tx): ratio may change here, buf_len might become invalid; not supported fully yet, may glitch
 		// TODO(tx): define error interface from callback
 		// TODO(tx): maybe an additional push style interface too
-		//std::cout << "buf_len = " << buf_len << std::endl;
 		int flags = 0;
 		long long timeNs = 0;
 		buf_len = m_cb->anysoap_tx_callback(bufs[buf_idx], buf_len_orig, flags, timeNs);
@@ -373,26 +360,9 @@ void TxThread::worker_loop()
 			buf_len = m_iq_mod->process_block(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 		}
 		lock.unlock();
-		//std::cout << "buf_len2 = " << buf_len << std::endl;
 		
-		//save_iq_int16_to_octave("trans.txt", bufs[buf_idx], buf_len);
-		int ret;
-		if(blocking) {
-			ret = m_soapy->write_tx_blocking(bufs[buf_idx], buf_len, m_read_time_out, flags, timeNs);
-		} else {
-			/*int8_t* buf8;
-			ret = m_soapy->acq_rx_buffer((int16_t**)&buf8, &handle, m_read_time_out);
-			for(int i=0; i<ret; i++) {
-				m_dec_buffer1[i*2+0] = (int8_t)(buf8[i*2+0] ^ 0x80) << 8;
-				m_dec_buffer1[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
-			}*/
-		}
+		int ret = m_soapy->write_tx_blocking(bufs[buf_idx], buf_len, m_read_time_out, flags, timeNs);
 		if(ret < 0 || static_cast<size_t>(ret) != buf_len) {
-			//std::cerr << "TX Error or Underflow: " << status << std::endl;
-		}
-
-		if(!blocking) {
-			//m_soapy->rel_rx_buffer(handle);
 		}
 	}
 }

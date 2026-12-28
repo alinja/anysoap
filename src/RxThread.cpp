@@ -120,7 +120,6 @@ RxThread::RxThread(size_t block_size) :
 	m_dec_poly1 = 0;
 	m_comp = 0;
 	m_iq_mod = 0;
-	m_test0 = 0;
 
 	m_hb_decimate_stages = 0;
 	m_decimation_ratio_q28 = 0x10000000;
@@ -315,7 +314,6 @@ void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
 	std::lock_guard<std::mutex> lock(m_mtx);
 	delete m_dec_poly0;
 	m_dec_poly0 = dec_poly0;
-	m_test0=0;
 	m_decimation_ratio_q28 = decimationRatio_q28;
 }
 
@@ -443,7 +441,6 @@ void RxThread::stop()
 	m_stop_flag = true;
 
 	if(m_worker.joinable()) {
-		//lock.unlock();
 		m_worker.join();
 		m_soapy = 0;
 		m_cb = 0;
@@ -552,13 +549,8 @@ void RxThread::worker_loop()
 			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
 			buf_len = m_dec_poly0->process_block(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
 		}
-		if(m_test0) {
-			buf_idx_from = buf_idx; buf_idx = 1-buf_idx;
-			buf_len = m_test0->process_block(bufs[buf_idx_from], buf_len, bufs[buf_idx]);
-		}
 		lock.unlock();
 		
-		//m_cb->anysoap_rx_callback(buf, n);
 		m_cb->anysoap_rx_callback(bufs[buf_idx], buf_len, flags, timeNs);
 
 		if(!blocking) {

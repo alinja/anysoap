@@ -9,56 +9,6 @@
 
 namespace anysoap {
 
-/*static bool save_int16_to_octave(const std::string& filename, const int16_t* raw_data, size_t n, size_t columns = 1) {
-
-    std::ofstream out(filename);
-    if(!out.is_open()) {
-        return false;
-    }
-
-    size_t num_complex_samples = n;
-
-    for(size_t i = 0; i < num_complex_samples; ++i) {
-        int16_t i_part = raw_data[i];
-        out << i_part;
-
-        if(columns > 1 && (i + 1) % columns == 0) {
-            out << "\n";
-        } else if(i + 1 < num_complex_samples) {
-            out << " ";
-        }
-    }
-
-    if(columns == 1 || num_complex_samples % columns != 0) {
-        out << "\n";
-    }
-
-    return true;
-}
-
-static int ceil_log2(int val) {
-	int shifts = 0;
-	int p = 1;
-	while(p < val) {
-		p <<= 1;
-		shifts++;
-	}
-	return shifts;
-}
-
-static size_t ceil_exp2(size_t val) {
-	size_t p = 1;
-	while(p < val) {
-		p <<= 1;
-	}
-	return p;
-}*/
-
-/*static int16_t saturate_to_int16(int64_t value) {
-	if(value > 32767) return 32767;
-	if(value < -32768) return -32768;
-	return static_cast<int16_t>(value);
-}*/
 
 // interpolation ratio is defined by decimationRatio_q28 as "decimation ratio from output to input"
 PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBits)
@@ -105,7 +55,6 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 	sub_filters.resize(m_num_phases, std::vector<int16_t>(m_taps_per_phase));
 	for(size_t i = 0; i < linearCoeffs.size(); ++i) {
 		size_t phase = ~i & m_phase_mask;
-		//size_t phase =i & m_phase_mask;
 		size_t tap = i >> m_phase_bits;
 		sub_filters[phase][tap] = linearCoeffs[i];
 	}
@@ -196,14 +145,9 @@ std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhase
 	}
 
 	double normFactor = static_cast<double>(numPhases) / sum * scale;
-	//double maxVal = 0.0;
 	std::vector<int16_t> linearCoeffs(numTaps, 0);
 	for(size_t i = 0; i < numTaps; ++i) {
 		linearCoeffs[i] = round(protoCoeffs[i] * normFactor);
-		//protoCoeffs[i] *= normFactor;
-		//if(std::abs(protoCoeffs[i]) > maxVal) {
-		//	maxVal = std::abs(protoCoeffs[i]);
-		//}
 	}
 
 	return linearCoeffs;
@@ -231,8 +175,6 @@ size_t PolyInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out
 		m_ring_buffer_i[(mask+1) + m_ring_wridx] = sample_i;
 		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
 
-		//while(m_inputphase_acc_q28 < 0x10000000) {
-		//	m_inputphase_acc_q28 += m_decim_ratio_q28;
 		while(m_inputphase_acc_q28 >= m_decim_ratio_q28) {
 			m_inputphase_acc_q28 -= m_decim_ratio_q28;
 
@@ -254,7 +196,6 @@ size_t PolyInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out
 			iq_out[oidx*2+1] = acc_q;
 			oidx++;
 		}
-		//m_inputphase_acc_q28 -= 0x10000000;
 		m_inputphase_acc_q28 += 0x10000000;
 	}
 

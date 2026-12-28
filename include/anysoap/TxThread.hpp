@@ -5,12 +5,10 @@
 #include <vector>
 
 #include <anysoap/Soapy.hpp>
-#include <anysoap/PolyDecimator.hpp>
-#include <anysoap/HalfbandDecimator.hpp>
+#include <anysoap/PolyInterpolator.hpp>
 #include <anysoap/HalfbandInterpolator.hpp>
 #include <anysoap/IqCompensator.hpp>
 #include <anysoap/IqModulator.hpp>
-#include <anysoap/RxThread.hpp>
 
 //
 // Organizes the TX processing pipeline 
@@ -39,7 +37,6 @@ namespace anysoap {
 class TxCallbackIf {
 public:
 	virtual ~TxCallbackIf() = default;
-	//virtual void receiver_callback_fn(int16_t* iq, size_t n) = 0;
 	// Fills the block and sets flags/timeNs for the following writeStream() call. Set
 	// SOAPY_SDR_HAS_TIME in flags if timeNs carries a valid timestamp.
 	virtual size_t anysoap_tx_callback(int16_t* iq, size_t n, int& flags, long long& timeNs) = 0;
@@ -104,8 +101,6 @@ private:
 
 	IqModulator* m_iq_mod;
 	IqCompensator* m_comp;
-	PolyDecimator* m_dec_poly1;
-	PolyDecimator* m_dec_poly0;
 	PolyInterpolator* m_int_poly0;
 	TxCallbackIf* m_cb;
 };
