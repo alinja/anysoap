@@ -33,6 +33,14 @@ constexpr double kHb7Center = 16375.0 / 16384.0;
 constexpr double kHb7Inner = 9240.0 / 16384.0;
 constexpr double kHb7Outer = -1053.0 / 16384.0;
 
+// Callback size for a configuration with a polyphase stage: 1% of the block is headroom for
+// tuning the polyphase ratio.
+size_t expected_callback_size(size_t block, uint32_t total_q28)
+{
+	const size_t budget = block * 99 / 100;
+	return static_cast<size_t>(static_cast<uint64_t>(budget) * (total_q28 >> 16) / 0x1000);
+}
+
 // rms of the captured tone relative to the source tone amplitude, after the filter transient
 double gain_of(const std::vector<int16_t>& capture, double amp)
 {
@@ -105,6 +113,50 @@ size_t model_mismatch(const std::vector<int16_t>& a, const std::vector<int16_t>&
 	return worst;
 }
 
+// TX source that can call tune_interpolation() from the callback thread after a few blocks.
+class TuningTxSource : public anysoap::TxCallbackIf {
+public:
+	TuningTxSource(double f, double amp) : m_f(f), m_amp(amp) {}
+
+	void tune_after(anysoap::TxThread* tx, size_t callback_index, uint32_t poly_q28)
+	{
+		m_tx = tx;
+		m_tune_after_callback = callback_index;
+		m_tuned_q28 = poly_q28;
+	}
+
+	size_t anysoap_tx_callback(int16_t* iq, size_t n, int& flags, long long& timeNs) override
+	{
+		(void)flags;
+		(void)timeNs;
+		make_tone(iq, n, m_f, m_amp, m_phase);
+		m_requests.push_back(n);
+		m_total += n;
+		const size_t call_index = m_calls++;
+		if(m_tx && call_index == m_tune_after_callback) {
+			m_tx->tune_interpolation(m_tuned_q28);
+			m_tuned = true;
+		}
+		return n;
+	}
+
+	const std::vector<size_t>& requests() const { return m_requests; }
+	size_t total_returned() const { return m_total; }
+	bool tuned() const { return m_tuned; }
+
+private:
+	double m_f;
+	double m_amp;
+	double m_phase = 0.0;
+	anysoap::TxThread* m_tx = nullptr;
+	size_t m_tune_after_callback = 0;
+	uint32_t m_tuned_q28 = 0;
+	size_t m_calls = 0;
+	bool m_tuned = false;
+	std::vector<size_t> m_requests;
+	size_t m_total = 0;
+};
+
 }
 
 TEST(Tx_PassThroughBitExact,
@@ -129,6 +181,27 @@ TEST(Tx_PassThroughBitExact,
 	CHECK(out.max_write <= kBlock);
 }
 
+TEST(Tx_InterpolationBandwidthSpecEnums,
+	"TxThread::set_interpolation input bandwidth and spec enums",
+	"explicit UsableIBw::InNyq85 and IBwSpec::Pass02Attn65 select the same halfband chain and "
+	"polyphase ratio as the defaults, and unsupported enum values are rejected")
+{
+	const double ratio = 111.7;
+	anysoap::TxThread default_tx(kBlock);
+	anysoap::TxThread explicit_tx(kBlock);
+	const uint32_t default_poly = default_tx.set_interpolation(ratio);
+	const uint32_t explicit_poly = explicit_tx.set_interpolation(
+		ratio, anysoap::UsableIBw::InNyq85, anysoap::IBwSpec::Pass02Attn65);
+	CHECK_EQ(explicit_poly, default_poly);
+
+	CHECK_THROWS_AS(default_tx.set_interpolation(
+		ratio, static_cast<anysoap::UsableIBw>(99), anysoap::IBwSpec::Pass02Attn65),
+		std::runtime_error);
+	CHECK_THROWS_AS(default_tx.set_interpolation(
+		ratio, anysoap::UsableIBw::InNyq85, static_cast<anysoap::IBwSpec>(99)),
+		std::runtime_error);
+}
+
 TEST(Tx_InterpolationCounts,
 	"TxThread::set_interpolation -> PolyInterpolator",
 	"the callback is asked for block/ratio samples per call, and the device receives "
@@ -145,8 +218,7 @@ TEST(Tx_InterpolationCounts,
 		TxSource source = TxSource::pattern();
 		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { q28 = tx.set_interpolation(ratio); }, 40000);
 
-		const size_t expected_request = static_cast<size_t>(
-			static_cast<uint64_t>(kBlock) * (q28 >> 16) / 0x1000);
+		const size_t expected_request = expected_callback_size(kBlock, q28);
 		size_t bad_requests = 0;
 		for(size_t r : source.requests()) {
 			if(r != expected_request) {
@@ -191,9 +263,10 @@ TEST(Tx_InterpolationScalesToneFrequency,
 
 TEST(Tx_HalfbandInterpolationCounts,
 	"TxThread::set_interpolation -> PolyInterpolator + halfband interpolation chain",
-	"for ratios where the halfband chain is active, the returned q28 still describes the total "
-	"ratio: callback request size matches it, the output count follows the total ratio rounded down "
-	"to whole halfband stage multiples, and no write exceeds the block size")
+	"for ratios where the halfband chain is active, the returned q28 describes the polyphase stage "
+	"only: the total ratio is polyphase / halfband factor, the callback request size follows the "
+	"total ratio with tuning headroom, the output count follows the total ratio rounded down to "
+	"whole halfband stage multiples, and no write exceeds the block size")
 {
 	struct Case { double ratio; uint64_t hb; };
 	const Case cases[] = {{111.7, 4}, {381.7, 8}, {1781.7, 64}};
@@ -202,14 +275,14 @@ TEST(Tx_HalfbandInterpolationCounts,
 		set_context(cat("interpolate by ", c.ratio, " (halfband chain active), blocks of ", kBlock,
 			" -> expect total ratio and block-bounded writes"));
 
-		uint32_t q28 = 0;
+		uint32_t poly_q28 = 0;
 		TxSource source = TxSource::pattern();
-		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { q28 = tx.set_interpolation(c.ratio); }, 20000);
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { poly_q28 = tx.set_interpolation(c.ratio); }, 20000);
 
-		CHECK_EQ(q28, static_cast<uint32_t>(kQ28Unit / c.ratio));
+		const uint32_t total_q28 = static_cast<uint32_t>(kQ28Unit / c.ratio);
+		CHECK_EQ(poly_q28, total_q28 * static_cast<uint32_t>(c.hb));
 
-		const size_t expected_request = static_cast<size_t>(
-			static_cast<uint64_t>(kBlock) * (q28 >> 16) / 0x1000);
+		const size_t expected_request = expected_callback_size(kBlock, total_q28);
 		size_t bad_requests = 0;
 		for(size_t r : source.requests()) {
 			if(r != expected_request) {
@@ -220,7 +293,7 @@ TEST(Tx_HalfbandInterpolationCounts,
 
 		const size_t k = source.total_returned();
 		REQUIRE(k >= 1);
-		const uint64_t total = ((static_cast<uint64_t>(k) - 1) << 28) / q28;
+		const uint64_t total = ((static_cast<uint64_t>(k) - 1) << 28) / total_q28;
 		const size_t expected_out = static_cast<size_t>((total / c.hb) * c.hb);
 		CHECK_EQ(out.capture.size() / 2, expected_out);
 		CHECK(out.max_write <= kBlock);
@@ -232,21 +305,23 @@ TEST(Tx_HalfbandInterpolationFunctional,
 	"a tone in the usable band keeps its amplitude and maps to f_in/total_ratio; the phase is "
 	"continuous across block boundaries with both polyphase and halfband state carried between blocks")
 {
-	const double ratios[] = {111.7, 381.7};
+	struct Case { double ratio; uint32_t hb; };
+	const Case cases[] = {{111.7, 4}, {381.7, 8}};
 	const double f_us[] = {+0.2, -0.2};
 	const double amp = 10000.0;
 
-	for(double ratio : ratios) {
+	for(const Case& c : cases) {
 		for(double f_u : f_us) {
-			set_context(cat("interpolate by ", ratio, ", tone ", f_u,
-				" -> expect output tone ", f_u / ratio, " and near-unity gain"));
+			set_context(cat("interpolate by ", c.ratio, ", tone ", f_u,
+				" -> expect output tone ", f_u / c.ratio, " and near-unity gain"));
 
-			uint32_t q28 = 0;
+			uint32_t poly_q28 = 0;
 			TxSource source = TxSource::tone(f_u, amp);
-			const double actual_ratio = kQ28Unit / static_cast<uint32_t>(kQ28Unit / ratio);
+			const uint32_t total_q28 = static_cast<uint32_t>(kQ28Unit / c.ratio);
+			const double actual_ratio = kQ28Unit / total_q28;
 			const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * actual_ratio));
 			const size_t n_out = 4096;
-			TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { q28 = tx.set_interpolation(ratio); },
+			TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) { poly_q28 = tx.set_interpolation(c.ratio); },
 				skip + n_out + 64);
 
 			const size_t n = out.capture.size() / 2;
@@ -257,13 +332,13 @@ TEST(Tx_HalfbandInterpolationFunctional,
 			const double measured_f = estimate_freq(iq, m, 0);
 			const double gain = rms(iq, m) / amp;
 			const double step_err = max_phase_step_error(iq, m, f_u / actual_ratio, 0);
-			note(cat("Interp ", ratio, " tone ", f_u, ": gain ", gain, ", measured freq ", measured_f,
+			note(cat("Interp ", c.ratio, " tone ", f_u, ": gain ", gain, ", measured freq ", measured_f,
 				", max phase step error ", step_err));
 
 			CHECK_NEAR(measured_f, f_u / actual_ratio, kFreqTol);
 			CHECK_NEAR(gain, 1.0, kGainTol);
 			CHECK_NEAR(step_err, 0.0, kPhaseStepTol);
-			CHECK_EQ(q28, static_cast<uint32_t>(kQ28Unit / ratio));
+			CHECK_EQ(poly_q28, total_q28 * c.hb);
 		}
 	}
 }
@@ -399,7 +474,7 @@ TEST(Tx_IndependentPolyAndHalfband,
 			}
 		}, 20000);
 
-		const size_t expected_request = kBlock / (4 * hb_ratio);
+		const size_t expected_request = (kBlock * 99 / 100) / (4 * hb_ratio);
 		size_t bad_requests = 0;
 		for(size_t r : source.requests()) {
 			if(r != expected_request) {
@@ -441,7 +516,7 @@ TEST(Tx_IndependentInterpolationInvalid,
 		CHECK_THROWS_AS(tx.set_interpolation_hb(128), std::invalid_argument);
 	}, 20000);
 
-	const size_t request = kBlock * (poly_q28 >> 16) / 0x1000;
+	const size_t request = expected_callback_size(kBlock, poly_q28);
 	size_t bad_requests = 0;
 	for(size_t r : source.requests()) {
 		if(r != request) {
@@ -454,6 +529,190 @@ TEST(Tx_IndependentInterpolationInvalid,
 	REQUIRE(k >= 1);
 	const uint64_t expected_out = ((static_cast<uint64_t>(k) - 1) << 28) / poly_q28;
 	CHECK_EQ(out.capture.size() / 2, static_cast<size_t>(expected_out));
+}
+
+TEST(Tx_TuneInterpolationPolyOnly,
+	"TxThread::set_interpolation return value and tune_interpolation",
+	"the return value is the polyphase stage q28, and tuning it within the 1% buffer margin changes "
+	"the polyphase rate only: with halfband stages active the output frequency follows "
+	"halfband_factor / tuned_poly_q28, the callback size stays fixed, and writes stay within the block")
+{
+	const double ratio = 111.7;
+	const double f_u = 0.2;
+	const double amp = 10000.0;
+	const uint32_t total_q28 = static_cast<uint32_t>(kQ28Unit / ratio);
+	const uint32_t hb_ratio = 4;
+	const uint32_t poly0 = total_q28 * hb_ratio;
+	const int deltas_per_mille[] = {-10, 10};
+
+	for(int delta : deltas_per_mille) {
+		const uint32_t poly1 = static_cast<uint32_t>(
+			static_cast<uint64_t>(poly0) * (1000 + delta) / 1000);
+		const double actual_ratio = hb_ratio * kQ28Unit / poly1;
+		set_context(cat("set_interpolation(", ratio, ") then tune poly to ",
+			delta < 0 ? "higher" : "lower", " interpolation (~", actual_ratio, "x total)"));
+
+		uint32_t returned = 0;
+		TxSource source = TxSource::tone(f_u, amp);
+		const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * actual_ratio));
+		const size_t n_out = 2048;
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+			returned = tx.set_interpolation(ratio);
+			tx.tune_interpolation(poly1);
+		}, skip + n_out + 64);
+
+		CHECK_EQ(returned, poly0);
+		const size_t expected_request = expected_callback_size(kBlock, total_q28);
+		size_t bad_requests = 0;
+		for(size_t r : source.requests()) {
+			if(r != expected_request) {
+				bad_requests++;
+			}
+		}
+		CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+		const size_t k = source.total_returned();
+		REQUIRE(k >= 1);
+		const size_t expected_out = hb_ratio * static_cast<size_t>(
+			((static_cast<uint64_t>(k) - 1) << 28) / poly1);
+		CHECK_EQ(out.capture.size() / 2, expected_out);
+		CHECK(out.max_write <= kBlock);
+
+		const size_t n = out.capture.size() / 2;
+		REQUIRE(n >= skip + 512);
+		const int16_t* iq = out.capture.data() + skip * 2;
+		const size_t m = n - skip;
+		const double measured_f = estimate_freq(iq, m, 0);
+		const double gain = rms(iq, m) / amp;
+		note(cat("measured freq ", measured_f, " (expect ", f_u / actual_ratio, "), gain ", gain));
+		CHECK_NEAR(measured_f, f_u / actual_ratio, kFreqTol);
+		CHECK_NEAR(gain, 1.0, kGainTol);
+	}
+}
+
+TEST(Tx_TuneInterpolationValidation,
+	"TxThread::tune_interpolation invalid and unsafe tunes",
+	"tuning without a polyphase stage throws, and invalid or buffer-overflowing ratios throw "
+	"without changing the configured ratio: subsequent streaming still has the original callback "
+	"size, output count, and block-bounded writes")
+{
+	set_context("no polyphase stage (passthrough and halfband-only) rejects tuning");
+	anysoap::TxThread bare(kBlock);
+	CHECK_THROWS_AS(bare.tune_interpolation(0x08000000), std::runtime_error);
+	bare.set_interpolation_hb(2);
+	CHECK_THROWS_AS(bare.tune_interpolation(0x08000000), std::runtime_error);
+
+	const double ratio = 111.7;
+	const uint32_t total_q28 = static_cast<uint32_t>(kQ28Unit / ratio);
+	const uint32_t hb_ratio = 4;
+	const uint32_t poly0 = total_q28 * hb_ratio;
+
+	set_context("zero, out-of-range, and overflowing tune are rejected; 111.7 stays active");
+	uint32_t returned = 0;
+	TxSource source = TxSource::pattern();
+	TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+		returned = tx.set_interpolation(ratio);
+		CHECK_THROWS_AS(tx.tune_interpolation(0), std::invalid_argument);
+		CHECK_THROWS_AS(tx.tune_interpolation(0x10000001), std::invalid_argument);
+		CHECK_THROWS_AS(tx.tune_interpolation(poly0 / 2), std::invalid_argument);
+	}, 20000);
+
+	CHECK_EQ(returned, poly0);
+	const size_t expected_request = expected_callback_size(kBlock, total_q28);
+	size_t bad_requests = 0;
+	for(size_t r : source.requests()) {
+		if(r != expected_request) {
+			bad_requests++;
+		}
+	}
+	CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+	const size_t k = source.total_returned();
+	REQUIRE(k >= 1);
+	const uint64_t total = ((static_cast<uint64_t>(k) - 1) << 28) / total_q28;
+	const size_t expected_out = static_cast<size_t>((total / hb_ratio) * hb_ratio);
+	CHECK_EQ(out.capture.size() / 2, expected_out);
+	CHECK(out.max_write <= kBlock);
+}
+
+TEST(Tx_TuneInterpolationMidStream,
+	"TxThread::tune_interpolation while streaming",
+	"a tune issued from the callback thread changes the polyphase ratio without changing the "
+	"callback size or overflowing the block buffers; after the tune the output tone follows the "
+	"new polyphase ratio")
+{
+	const double ratio = 111.7;
+	const double f_u = 0.2;
+	const double amp = 10000.0;
+	const uint32_t total_q28 = static_cast<uint32_t>(kQ28Unit / ratio);
+	const uint32_t hb_ratio = 4;
+	const uint32_t poly0 = total_q28 * hb_ratio;
+	const uint32_t poly1 = static_cast<uint32_t>(static_cast<uint64_t>(poly0) * 997 / 1000);
+	const double actual_ratio = hb_ratio * kQ28Unit / poly1;
+
+	TuningTxSource source(f_u, amp);
+	uint32_t returned = 0;
+	TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+		returned = tx.set_interpolation(ratio);
+		source.tune_after(&tx, 1, poly1);
+	}, 30000);
+
+	CHECK_EQ(returned, poly0);
+	CHECK(source.tuned());
+	const size_t expected_request = expected_callback_size(kBlock, total_q28);
+	size_t bad_requests = 0;
+	for(size_t r : source.requests()) {
+		if(r != expected_request) {
+			bad_requests++;
+		}
+	}
+	CHECK_EQ(bad_requests, static_cast<size_t>(0));
+	CHECK(out.max_write <= kBlock);
+
+	const size_t n = out.capture.size() / 2;
+	const size_t skip = 10000;
+	REQUIRE(n >= skip + 4096);
+	const int16_t* iq = out.capture.data() + skip * 2;
+	const double measured_f = estimate_freq(iq, n - skip, 0);
+	note(cat("after in-stream tune: measured freq ", measured_f, " (expect ", f_u / actual_ratio, ")"));
+	CHECK_NEAR(measured_f, f_u / actual_ratio, kFreqTol);
+}
+
+TEST(Tx_TuneInterpolationReconfigure,
+	"TxThread::tune_interpolation state used by later reconfiguration",
+	"after tuning the polyphase ratio, set_interpolation_hb() keeps that tuned polyphase ratio and "
+	"recomputes the callback size from the new combined ratio with 1% headroom")
+{
+	const double ratio = 111.7;
+	const uint32_t total_q28 = static_cast<uint32_t>(kQ28Unit / ratio);
+	const uint32_t poly0 = total_q28 * 4;
+	const uint32_t poly1 = static_cast<uint32_t>(static_cast<uint64_t>(poly0) * 995 / 1000);
+	const int new_hb = 2;
+	const uint32_t new_total_q28 = poly1 / new_hb;
+
+	TxSource source = TxSource::pattern();
+	TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+		const uint32_t returned = tx.set_interpolation(ratio);
+		CHECK_EQ(returned, poly0);
+		tx.tune_interpolation(poly1);
+		tx.set_interpolation_hb(new_hb);
+	}, 20000);
+
+	const size_t expected_request = expected_callback_size(kBlock, new_total_q28);
+	size_t bad_requests = 0;
+	for(size_t r : source.requests()) {
+		if(r != expected_request) {
+			bad_requests++;
+		}
+	}
+	CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+	const size_t k = source.total_returned();
+	REQUIRE(k >= 1);
+	const size_t expected_out = static_cast<size_t>(new_hb) *
+		(((static_cast<uint64_t>(k) - 1) << 28) / poly1);
+	CHECK_EQ(out.capture.size() / 2, expected_out);
+	CHECK(out.max_write <= kBlock);
 }
 
 TEST(Tx_FrequencyShift,

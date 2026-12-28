@@ -453,20 +453,29 @@ struct QuietCout {
 };
 
 // Interpolation ratio the library actually uses for a request, from the q28 it returns
-inline double tx_actual_ratio(uint32_t q28)
+inline double tx_actual_ratio(uint32_t total_q28)
 {
-	return kUnitQ28 / q28;
+	return kUnitQ28 / total_q28;
+}
+
+// set_interpolation() returns the polyphase ratio q28. The total ratio keeps the halfband
+// factor, which is the factor between the polyphase q28 and the total q28 for the requested ratio.
+inline double tx_total_ratio_for(double requested_ratio, uint32_t poly_q28)
+{
+	const uint32_t total_q28 = static_cast<uint32_t>(kUnitQ28 / requested_ratio);
+	const uint32_t hb_ratio = poly_q28 / total_q28;
+	return tx_actual_ratio(poly_q28 / hb_ratio);
 }
 
 inline double plan_tx_ratio(double ratio)
 {
 	anysoap::TxThread tx(kFilterBlock);
-	uint32_t q28 = 0;
+	uint32_t poly_q28 = 0;
 	{
 		QuietCout quiet;
-		q28 = tx.set_interpolation(ratio);
+		poly_q28 = tx.set_interpolation(ratio);
 	}
-	return tx_actual_ratio(q28);
+	return tx_total_ratio_for(ratio, poly_q28);
 }
 
 
@@ -492,7 +501,7 @@ inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double
 		QuietCout quiet;
 		q28 = tx.set_interpolation(ratio);
 	}, target);
-	actual_ratio = tx_actual_ratio(q28);
+	actual_ratio = tx_total_ratio_for(ratio, q28);
 
 	REQUIRE(out.capture.size() / 2 >= skip + n_out);
 	const int16_t* iq = out.capture.data() + 2 * skip;
@@ -689,7 +698,7 @@ inline std::vector<int16_t> run_tx_clip_tone(double ratio, double f_in, double a
 		QuietCout quiet;
 		q28 = tx.set_interpolation(ratio);
 	}, target);
-	actual_ratio = tx_actual_ratio(q28);
+	actual_ratio = tx_total_ratio_for(ratio, q28);
 
 	REQUIRE(out.capture.size() / 2 >= skip + n_out);
 	return out.capture;

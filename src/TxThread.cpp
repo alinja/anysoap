@@ -10,24 +10,39 @@ namespace {
 
 constexpr uint32_t kQ28Unit = 0x10000000;
 
-int select_interpolation_hb_ratio(double ratio, uint32_t total_dec_q28)
+int select_interpolation_hb_ratio(double ratio, UsableIBw ibw, IBwSpec spec)
 {
-	// TX usable input band and RX-style Pass02Attn65 filter spec.
-	constexpr double kTxUsableEdge = 0.425;
-	//constexpr double kRequiredAttnDb = 65.0;
+	double usable_edge;
+	switch(ibw) {
+	case UsableIBw::InNyq85:
+		usable_edge = 0.425;
+		break;
+	default:
+		throw std::runtime_error("TxThread::set_interpolation: unsupported input bandwidth");
+	}
+
+	double required_att_db;
+	switch(spec) {
+	case IBwSpec::Pass02Attn65:
+		required_att_db = 65.0;
+		break;
+	default:
+		throw std::runtime_error("TxThread::set_interpolation: unsupported bandwidth spec");
+	}
+
 	// Only OutFsDiv64_Att70dB stages are instantiated for now. Its usable passband is
 	// +-Fs_out/128 and its nominal attenuation is 70 dB.
-	//constexpr double kHalfbandStageAttnDb = 70.0;
-
-	//if(kHalfbandStageAttnDb < kRequiredAttnDb)
-	//	return 1;
+	constexpr double kHalfbandStageAttnDb = 70.0;
+	constexpr double kHalfbandDivisor = 64.0;
+	if(kHalfbandStageAttnDb < required_att_db)
+		return 1;
 
 	int hb_ratio = 1;
 	while(true) {
 		const int next_hb_ratio = hb_ratio * 2;
 		double next_poly_ratio = ratio / next_hb_ratio;
 
-		if(next_poly_ratio < 64.0 * kTxUsableEdge)
+		if(next_poly_ratio < kHalfbandDivisor * usable_edge)
 			break;
 
 		hb_ratio = next_hb_ratio;
@@ -107,7 +122,13 @@ bool TxThread::_configure_interpolation(uint32_t poly_dec_q28, size_t hb_stages)
 
 	const uint64_t hb_ratio = uint64_t(1) << hb_stages;
 	const uint32_t total_dec_q28 = static_cast<uint32_t>(poly_dec_q28 / hb_ratio);
-	const size_t callback_size = m_block_size*(total_dec_q28>>16)/0x1000;
+	// Leave 1% of the block as headroom for polyphase ratio fine-tuning.
+	const bool has_poly = poly_dec_q28 != kQ28Unit;
+	const size_t output_budget = has_poly
+		? static_cast<size_t>((static_cast<uint64_t>(m_block_size) * 99) / 100)
+		: m_block_size;
+	const size_t callback_size = static_cast<size_t>(
+		(static_cast<uint64_t>(output_budget) * (total_dec_q28 >> 16)) / 0x1000);
 	if(callback_size < 1)
 		return false;
 
@@ -146,12 +167,12 @@ void TxThread::set_interpolation_hb(int hb_ratio)
 	if(hb_ratio < 1 || (hb_ratio & (hb_ratio - 1)) != 0)
 		throw std::invalid_argument("TxThread::set_interpolation_hb: hb_ratio must be a positive power of two");
 
-	size_t stages = 0;
+	size_t hb_stages = 0;
 	for(int r = hb_ratio; r > 1; r /= 2)
-		stages++;
+		hb_stages++;
 
 	std::lock_guard<std::mutex> lock(m_mtx);
-	if(!_configure_interpolation(m_poly_dec_q28, stages))
+	if(!_configure_interpolation(m_poly_dec_q28, hb_stages))
 		throw std::invalid_argument("TxThread::set_interpolation_hb: invalid decimationRatio_q28");
 }
 
@@ -164,38 +185,54 @@ void TxThread::set_interpolation_poly(uint32_t decimationRatio_q28)
 }
 
 // Changing filters during streaming is not atomic
-uint32_t TxThread::set_interpolation(double ratio, UsableBw bw )
+uint32_t TxThread::set_interpolation(double ratio, UsableIBw ibw, IBwSpec spec)
 {
 	if(!std::isfinite(ratio) || ratio < 1.0 || ratio > m_block_size) //sanity check
 		throw std::invalid_argument("TxThread::set_interpolation: invalid ratio");
-	(void)bw;
 
 	// PolyInterpolator takes the total interpolation ratio in decimationRatio_q28 format.
 	uint32_t decimationRatio_q28 = kQ28Unit / ratio;
-	int hb_ratio = select_interpolation_hb_ratio(ratio, decimationRatio_q28);
+	int hb_ratio = select_interpolation_hb_ratio(ratio, ibw, spec);
 	uint32_t poly_decimationRatio_q28 = decimationRatio_q28 * hb_ratio;
-	size_t stages = 0;
+	size_t hb_stages = 0;
 	for(int r = hb_ratio; r > 1; r /= 2)
-		stages++;
+		hb_stages++;
 
 	std::lock_guard<std::mutex> lock(m_mtx);
-	if(!_configure_interpolation(poly_decimationRatio_q28, stages))
+	if(!_configure_interpolation(poly_decimationRatio_q28, hb_stages))
 		throw std::invalid_argument("TxThread::set_interpolation: invalid ratio");
 
-	std::cout << "TxThread::set_interpolation() hb_ratio = " << hb_ratio << " decimationRatio_q28 = " << (double)decimationRatio_q28/0x10000000 << std::endl;
+	std::cout << "TxThread::set_interpolation() hb_ratio = " << hb_ratio
+		<< " poly_decimationRatio_q28 = " << poly_decimationRatio_q28 << std::endl;
 
-	return decimationRatio_q28;
+	return poly_decimationRatio_q28;
 }
-/*
-void TxThread::tune_decimation(uint32_t decimationRatio_q28)
+
+// Fast polyphase ratio fine-tuning without rebuilding filters. The callback block size stays
+// unchanged (it was chosen with 1% headroom), so reject changes that would not fit the buffers.
+void TxThread::tune_interpolation(uint32_t poly_dec_q28)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
-	
-	if(m_int_poly0) {
-		m_int_poly0->tune_decimation_ratio(decimationRatio_q28);
-	}
+
+	if(poly_dec_q28 == 0 || poly_dec_q28 > kQ28Unit)
+		throw std::invalid_argument("TxThread::tune_interpolation: invalid polyphase ratio");
+	if(!m_int_poly0)
+		throw std::runtime_error("TxThread::tune_interpolation: no polyphase interpolation stage configured");
+
+	const uint64_t hb_ratio = uint64_t(1) << m_int_hb.size();
+	const uint32_t total_dec_q28 = static_cast<uint32_t>(poly_dec_q28 / hb_ratio);
+	if(total_dec_q28 == 0)
+		throw std::invalid_argument("TxThread::tune_interpolation: invalid effective ratio");
+
+	const size_t max_poly_out = m_int_poly0->max_output_samples(m_callback_size, poly_dec_q28);
+	if(hb_ratio > m_block_size || max_poly_out > m_block_size / hb_ratio)
+		throw std::invalid_argument("TxThread::tune_interpolation: ratio would overflow interpolation buffers");
+
+	m_int_poly0->tune_decimation_ratio(poly_dec_q28);
+	m_poly_dec_q28 = poly_dec_q28;
+	m_decimation_ratio_q28 = total_dec_q28;
 }
-*/
+
 void TxThread::start(Soapy *soapy, TxCallbackIf* cb)
 {
 	if(!soapy) {
@@ -291,6 +328,7 @@ void TxThread::worker_loop()
 	int buf_idx = 1;
 	size_t buf_len, buf_len_orig;
 	uint32_t m_decimation_ratio_q28_orig;
+	uint32_t m_poly_dec_q28_orig;
 
 	m_soapy->start_tx();
 	
@@ -300,6 +338,7 @@ void TxThread::worker_loop()
 			std::unique_lock<std::mutex> lock(m_mtx);
 			buf_len_orig = m_callback_size;
 			m_decimation_ratio_q28_orig = m_decimation_ratio_q28;
+			m_poly_dec_q28_orig = m_poly_dec_q28;
 		}
 		// TODO(tx): ratio may change here, buf_len might become invalid; not supported fully yet, may glitch
 		// TODO(tx): define error interface from callback
@@ -314,7 +353,9 @@ void TxThread::worker_loop()
 		if(buf_len > buf_len_orig)
 			buf_len = buf_len_orig;
 
-		if(m_decimation_ratio_q28 != m_decimation_ratio_q28_orig || m_callback_size != buf_len_orig)
+		if(m_decimation_ratio_q28 != m_decimation_ratio_q28_orig
+			|| m_poly_dec_q28 != m_poly_dec_q28_orig
+			|| m_callback_size != buf_len_orig)
 			continue; // memory safety check
 
 		if(m_int_poly0) {

@@ -109,7 +109,7 @@ struct TxResult {
 
 // Runs TxThread configured by configure, with source as the user callback, until the fake device
 // captured at least target_samples. Everything the source produced is accounted for in source.
-inline TxResult run_tx(TxSource& source, size_t block, const std::function<void(anysoap::TxThread&)>& configure,
+inline TxResult run_tx(anysoap::TxCallbackIf& source, size_t block, const std::function<void(anysoap::TxThread&)>& configure,
 	size_t target_samples)
 {
 	FakeSdrState& fake = fake_state();

@@ -127,7 +127,7 @@ PolyDecimator::PolyDecimator(uint32_t decimationRatio_q28, size_t phaseBits)
 	// TODO(dsp): some strange stopband peaks?
 	//f=dlmread('coeff.txt'); freqz(f/2^15); stem(f)
 	//f=dlmread('coeff.txt'); f=f(1:256:end);freqz(f/2^15); stem(f)
-	save_int16_to_octave("coeff.txt", linearCoeffs.data(), linearCoeffs.size());
+	//save_int16_to_octave("coeff.txt", linearCoeffs.data(), linearCoeffs.size());
 
 	size_t requiredElements = ceil_exp2(m_taps_per_phase * 2);
 	m_ring_buffer_i.resize(requiredElements*2, 0);

@@ -218,10 +218,10 @@ int main(int argc, char *argv[])
 		// Txthread organizes the sample processing in TX direction
 		anysoap::TxThread tx = anysoap::TxThread(16*1024);
 		//rx.set_compensator();
-		//tx.set_interpolation(7.3700); //default UsableBw::InFsDiv16
+		//tx.set_interpolation(7.3700); //default UsableIBw::InNyq85, IBwSpec::Pass02Attn65
 
-		//tx.set_interpolation(2.0/0.288); //default UsableBw::InFsDiv16
-		tx.set_interpolation(fs/0.207e6); //default UsableBw::InFsDiv16
+		//tx.set_interpolation(2.0/0.288); //default UsableIBw::InNyq85, IBwSpec::Pass02Attn65
+		tx.set_interpolation(fs/0.207e6); //default UsableIBw::InNyq85, IBwSpec::Pass02Attn65
 		//rx.set_decimation_hb(8, anysoap::UsableBw::InFsDiv16); rx.set_decimation_poly(0x14070000);
 		//rx.set_decimation_hb(4, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x28700000);
 		//rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x50300000);

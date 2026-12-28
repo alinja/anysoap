@@ -125,7 +125,7 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 	// TODO(dsp): some strange stopband peaks?
 	//f=dlmread('coeffi.txt'); freqz(f/2^15); stem(f)
 	//f=dlmread('coeffi.txt'); f=f(1:256:end);freqz(f/2^15); stem(f)
-	save_int16_to_octave("coeffi.txt", linearCoeffs.data(), linearCoeffs.size());
+	//save_int16_to_octave("coeffi.txt", linearCoeffs.data(), linearCoeffs.size());
 
 	size_t requiredElements = ceil_exp2(m_taps_per_phase * 2);
 	m_ring_buffer_i.resize(requiredElements*2, 0);
@@ -140,6 +140,22 @@ void PolyInterpolator::tune_decimation_ratio(uint32_t decimationRatio_q28)
 	if(decimationRatio_q28 == 0)
 		throw std::invalid_argument("PolyInterpolator::tune_decimation_ratio: decimationRatio_q28 invalid");
 	m_decim_ratio_q28 = decimationRatio_q28;
+}
+
+size_t PolyInterpolator::max_output_samples(size_t n, uint32_t decimationRatio_q28) const
+{
+	if(decimationRatio_q28 == 0)
+		throw std::invalid_argument("PolyInterpolator::max_output_samples: decimationRatio_q28 invalid");
+	if(n == 0)
+		return 0;
+
+	const uint64_t unit = 0x10000000ull;
+	const uint64_t ratio = decimationRatio_q28;
+	// The first block after tuning can still carry an accumulator from the previous ratio.
+	const uint64_t first = (static_cast<uint64_t>(m_inputphase_acc_q28) + static_cast<uint64_t>(n - 1) * unit) / ratio;
+	// Later blocks start with an accumulator below ratio + unit.
+	const uint64_t steady = (static_cast<uint64_t>(n) * unit + ratio - 1) / ratio;
+	return static_cast<size_t>(std::max(first, steady));
 }
 
 std::vector<int16_t> PolyInterpolator::generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,

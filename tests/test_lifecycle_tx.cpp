@@ -271,11 +271,12 @@ TEST(Lifecycle_Tx_RestartWithoutReconfigure,
 	anysoap::TxThread tx(kBlock);
 
 	tx.set_interpolation(2.0);
+	const size_t expected_request = (kBlock * 99 / 100) / 2;
 
 	set_context("first run with interpolation configured");
 	tx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
-	CHECK_EQ(probe.last_requested(), kBlock / 2);
+	CHECK_EQ(probe.last_requested(), expected_request);
 	tx.stop();
 
 	set_context("second run without reconfiguring: retained x2 interpolation still active");
@@ -283,7 +284,7 @@ TEST(Lifecycle_Tx_RestartWithoutReconfigure,
 	fake.clear_tx();
 	tx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(kBlock * 2, kTimeout));
-	CHECK_EQ(probe.last_requested(), kBlock / 2);
+	CHECK_EQ(probe.last_requested(), expected_request);
 	REQUIRE(fake.wait_for_tx_samples(kBlock * 2, kTimeout));
 	settle();
 	// x2 interpolation: the device total is about twice the callback total (one buffer may be in flight)

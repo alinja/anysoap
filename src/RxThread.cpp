@@ -44,7 +44,7 @@ double halfband_stage_att_db(int divisor)
 	return 0.0;
 }
 
-UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, BwSpec spec)
+UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, OBwSpec spec)
 {
 	double edge;
 	switch(obw) {
@@ -57,7 +57,7 @@ UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, BwS
 
 	double required_att_db;
 	switch(spec) {
-	case BwSpec::Pass02Attn65:
+	case OBwSpec::Pass02Attn65:
 		required_att_db = 65.0;
 		break;
 	default:
@@ -320,7 +320,7 @@ void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
 }
 
 // Changing filters during streaming is not atomic
-uint32_t RxThread::set_decimation(double ratio, UsableOBw obw, BwSpec spec)
+uint32_t RxThread::set_decimation(double ratio, UsableOBw obw, OBwSpec spec)
 {
 	if(!std::isfinite(ratio) || ratio < 1.0)
 		throw std::runtime_error("RxThread::set_decimation: invalid polyphase ratio");

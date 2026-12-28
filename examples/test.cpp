@@ -155,6 +155,8 @@ void TestRxHandler::anysoap_rx_callback(int16_t* iq, size_t n, int flags, long l
 
 int main(int argc, char *argv[])
 {
+	(void)argc;
+	(void)argv;
 	std::signal(SIGINT, handle_sigint);
 
 	try {

@@ -46,6 +46,12 @@ public:
 	// TODO(tx): return value from callback?
 };
 
+// Usable input BW percentage relative to input Nyquist
+enum class UsableIBw { InNyq85 };
+
+// BW definition default: 0.2 dB passband, 65 dB image attenuation outside usable band
+enum class IBwSpec { Pass02Attn65 };
+
 class TxThread {
 public:
 	TxThread(size_t block_size = 1024*16);
@@ -55,15 +61,20 @@ public:
 
 	//void set_compensator(bool dc = true);
 	void set_frequency_shift(double shift_normalized);
-	//void set_decimation_hb(int ratio, UsableBw bw);
 	// Configure only the halfband interpolation chain factor (power of two; 1 disables it).
 	// The polyphase ratio is kept; the callback block size follows the combined ratio.
 	void set_interpolation_hb(int hb_ratio);
 	// Configure only the polyphase interpolation stage's own ratio in q28 (0x10000000 = 1x).
 	// The halfband chain is kept; the callback block size follows the combined ratio.
 	void set_interpolation_poly(uint32_t decimationRatio_q28);
-	uint32_t set_interpolation(double ratio, UsableBw bw=UsableBw::InFsDiv16);
-	//void tune_decimation(uint32_t decimationRatio_q28);
+	// Configure the interpolation chain and return the polyphase stage's own ratio in q28
+	// (0x10000000 = 1x), suitable for tune_interpolation().
+	uint32_t set_interpolation(double ratio,
+		UsableIBw ibw=UsableIBw::InNyq85, IBwSpec spec=IBwSpec::Pass02Attn65);
+	// Fine-tune only the polyphase stage ratio in q28 without rebuilding filters. The halfband
+	// chain is unchanged, the callback size is unchanged, and a tune that would overflow the
+	// block-size buffers is rejected without changing the current configuration.
+	void tune_interpolation(uint32_t poly_dec_q28);
 	void start(Soapy *soapy, TxCallbackIf* cb);
 	void stop();
 	// Releases the interpolation stages and resets the ratio to 1.0 (passthrough).

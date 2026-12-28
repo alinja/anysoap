@@ -25,6 +25,9 @@ public:
 	PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBits=8);
 
 	void tune_decimation_ratio(uint32_t decimationRatio_q28);
+	// Upper bound on the output produced by a block of n inputs at the given ratio, including
+	// the carried phase accumulator. Does not modify the filter or the ratio.
+	size_t max_output_samples(size_t n, uint32_t decimationRatio_q28) const;
 
 	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,
 		WindowType windowType = WindowType::Blackman, double kaiserBeta = 8.6);
