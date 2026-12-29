@@ -28,7 +28,7 @@ public:
 	std::vector<int16_t> generate_polyphase_coeffs(size_t numPhases, size_t tapsPerPhase, double cutoffRatio, double scale,
 		WindowType windowType = WindowType::Blackman, double kaiserBeta = 8.6);
 
-	size_t process_block(int16_t* iq_in, size_t n, int16_t* iq_out);
+	size_t process_block(int16_t* __restrict iq_in, size_t n, int16_t* __restrict iq_out);
 
 	//void reset();
 
@@ -45,10 +45,8 @@ private:
 	size_t m_phase_slot_addr_shift;
 	std::vector<int16_t> m_filter;
 
-	std::vector<int16_t> m_ring_buffer_i;
-	std::vector<int16_t> m_ring_buffer_q;
-	size_t m_ring_mask;
-	size_t m_ring_wridx;
+	std::vector<int16_t> m_chunk_buffer_i;
+	std::vector<int16_t> m_chunk_buffer_q;
 
 	uint32_t m_inputphase_acc_q28;
 
