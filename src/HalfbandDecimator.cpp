@@ -115,7 +115,7 @@ size_t HalfbandDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_ou
 {
 	switch(m_mode) {
 	case 3:
-		return process_block_3tapb(iq_in, n, iq_out);
+		return process_block_3tapur(iq_in, n, iq_out);
 	case 7:
 		return process_block_7tap(iq_in, n, iq_out);
 	case 15:
@@ -210,53 +210,86 @@ size_t HalfbandDecimator::process_block_3tap(int16_t* iq_in, size_t n, int16_t* 
 	return oidx;
 }
 
-size_t HalfbandDecimator::process_block_3tapb(int16_t* iq_in, size_t n, int16_t* iq_out) 
+//unrolled loop
+size_t HalfbandDecimator::process_block_3tapur(int16_t* iq_in, size_t n, int16_t* iq_out)
 {
-	size_t oidx = 0;
-	//const size_t mask = m_ring_mask >> 1;
 	const int16_t* const filt = m_filter.data();
+	const int32_t center = filt[0];
+	const int32_t side = filt[1];
+	const int shift = m_output_bit_shift;
+	const int32_t round = 1 << (shift - 1);
 
-	for(size_t i = 0; i < n; ++i) {
-		//Double ring buffer for maskless data access
-		int16_t sample_i = iq_in[i << 1];
-		int16_t sample_q = iq_in[(i << 1) + 1];
-		/*m_ring_wridx = (m_ring_wridx - 1) & mask;
-		m_ring_buffer_i[m_ring_wridx] = sample_i;
-		m_ring_buffer_q[m_ring_wridx] = sample_q;
-		m_ring_buffer_i[(mask+1) + m_ring_wridx] = sample_i;
-		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;*/
-		m_ring_wridx++;
+	int16_t prev_i1 = m_prev_i1;
+	int16_t prev_i2 = m_prev_i2;
+	int16_t prev_q1 = m_prev_q1;
+	int16_t prev_q2 = m_prev_q2;
 
-		if((m_ring_wridx & 0x01) == 0) {
-			int32_t acc_i = 0;
-			int32_t acc_q = 0;
+	size_t oidx = 0;
+	size_t i = 0;
 
-			int32_t sI = 0;
-			int32_t sQ = 0;
+	// If starting in the output-on-first-sample phase, process that sample so the
+	// remaining pairs always produce one output on the second sample.
+	if((m_ring_wridx & 0x01) != 0 && n > 0) {
+		const int16_t sample_i = iq_in[0];
+		const int16_t sample_q = iq_in[1];
 
-			sI =  m_prev_i1;
-			sQ =  m_prev_q1;
-			acc_i += static_cast<int32_t>(sI) * filt[0];
-			acc_q += static_cast<int32_t>(sQ) * filt[0];
-			sI =  sample_i;
-			sQ =  sample_q;
-			sI += m_prev_i2;
-			sQ += m_prev_q2;
-			acc_i += static_cast<int32_t>(sI) * filt[1];
-			acc_q += static_cast<int32_t>(sQ) * filt[1];
+		int32_t acc_i = static_cast<int32_t>(prev_i1) * center;
+		int32_t acc_q = static_cast<int32_t>(prev_q1) * center;
+		acc_i += (static_cast<int32_t>(sample_i) + prev_i2) * side;
+		acc_q += (static_cast<int32_t>(sample_q) + prev_q2) * side;
 
-			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
-			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
+		acc_i = (acc_i + round) >> shift;
+		acc_q = (acc_q + round) >> shift;
 
-			iq_out[oidx*2]     = acc_i;
-			iq_out[oidx*2 + 1] = acc_q;
-			oidx += 1;
-		}
-		m_prev_i2 = m_prev_i1;
-		m_prev_i1 = sample_i;
-		m_prev_q2 = m_prev_q1;
-		m_prev_q1 = sample_q;
+		iq_out[oidx*2]     = acc_i;
+		iq_out[oidx*2 + 1] = acc_q;
+		oidx += 1;
+
+		prev_i2 = prev_i1;
+		prev_i1 = sample_i;
+		prev_q2 = prev_q1;
+		prev_q1 = sample_q;
+		i = 1;
 	}
+
+	// One output per pair: the first sample only updates the delay line.
+	for(; i + 1 < n; i += 2) {
+		const int16_t sample0_i = iq_in[i << 1];
+		const int16_t sample0_q = iq_in[(i << 1) + 1];
+		const int16_t sample1_i = iq_in[(i + 1) << 1];
+		const int16_t sample1_q = iq_in[((i + 1) << 1) + 1];
+
+		int32_t acc_i = static_cast<int32_t>(sample0_i) * center;
+		int32_t acc_q = static_cast<int32_t>(sample0_q) * center;
+		acc_i += (static_cast<int32_t>(sample1_i) + prev_i1) * side;
+		acc_q += (static_cast<int32_t>(sample1_q) + prev_q1) * side;
+
+		acc_i = (acc_i + round) >> shift;
+		acc_q = (acc_q + round) >> shift;
+
+		iq_out[oidx*2]     = acc_i;
+		iq_out[oidx*2 + 1] = acc_q;
+		oidx += 1;
+
+		prev_i2 = sample0_i;
+		prev_i1 = sample1_i;
+		prev_q2 = sample0_q;
+		prev_q1 = sample1_q;
+	}
+
+	// A single trailing sample only updates the delay line.
+	if(i < n) {
+		prev_i2 = prev_i1;
+		prev_i1 = iq_in[i << 1];
+		prev_q2 = prev_q1;
+		prev_q1 = iq_in[(i << 1) + 1];
+	}
+
+	m_prev_i1 = prev_i1;
+	m_prev_i2 = prev_i2;
+	m_prev_q1 = prev_q1;
+	m_prev_q2 = prev_q2;
+	m_ring_wridx += n;
 
 	return oidx;
 }

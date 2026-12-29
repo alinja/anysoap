@@ -26,7 +26,7 @@ public:
 
 	size_t process_block_fir(int16_t* iq_in, size_t n, int16_t* iq_out);
 	size_t process_block_3tap(int16_t* iq_in, size_t n, int16_t* iq_out);
-	size_t process_block_3tapb(int16_t* iq_in, size_t n, int16_t* iq_out);
+	size_t process_block_3tapur(int16_t* iq_in, size_t n, int16_t* iq_out);
 	size_t process_block_7tap(int16_t* iq_in, size_t n, int16_t* iq_out);
 	size_t process_block_15tap(int16_t* iq_in, size_t n, int16_t* iq_out);
 

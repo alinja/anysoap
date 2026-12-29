@@ -26,19 +26,19 @@ target_include_directories(anysoap_tests PRIVATE
 )
 target_compile_options(anysoap_tests PRIVATE -Wall -Wextra -std=c++17)
 
-add_executable(anysoap_bench_poly_decimator
-	bench_poly_decimator.cpp
+add_executable(anysoap_bench_filters
+	bench_filters.cpp
 )
-target_link_libraries(anysoap_bench_poly_decimator PRIVATE anysoap::anysoap)
-target_include_directories(anysoap_bench_poly_decimator PRIVATE
+target_link_libraries(anysoap_bench_filters PRIVATE anysoap::anysoap)
+target_include_directories(anysoap_bench_filters PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
 )
-target_compile_options(anysoap_bench_poly_decimator PRIVATE -Wall -Wextra -std=c++17)
+target_compile_options(anysoap_bench_filters PRIVATE -Wall -Wextra -std=c++17)
 # Older glibc versions need librt for clock_gettime() on some 32-bit targets.
 if(UNIX AND NOT APPLE)
 	find_library(ANYSOAP_RT_LIBRARY rt)
 	if(ANYSOAP_RT_LIBRARY)
-		target_link_libraries(anysoap_bench_poly_decimator PRIVATE ${ANYSOAP_RT_LIBRARY})
+		target_link_libraries(anysoap_bench_filters PRIVATE ${ANYSOAP_RT_LIBRARY})
 	endif()
 endif()
 
@@ -60,10 +60,17 @@ add_test(NAME anysoap_filter_tx_passband COMMAND anysoap_tests --timeout 120 "Fi
 add_test(NAME anysoap_filter_tx_stopband COMMAND anysoap_tests --timeout 300 "Filter_Tx_ImageRejection")
 add_test(NAME anysoap_filter_tx_clipping COMMAND anysoap_tests --timeout 120 "Filter_Tx_Clipping")
 # Smoke only: verifies the portable benchmark builds and runs, without asserting speed.
-add_test(NAME anysoap_bench_poly_decimator_smoke
-	COMMAND anysoap_bench_poly_decimator --ratio 2.5 --block 256 --target-ms 5 --trials 1)
+add_test(NAME anysoap_bench_filters_poly_dec_smoke
+	COMMAND anysoap_bench_filters --filter poly-dec --ratio 2.5 --block 256 --target-ms 5 --trials 1)
+add_test(NAME anysoap_bench_filters_hb_dec_smoke
+	COMMAND anysoap_bench_filters --filter hb-dec --hb-mode InFsDiv8_Att65dB --block 256 --target-ms 5 --trials 1)
+add_test(NAME anysoap_bench_filters_poly_interp_smoke
+	COMMAND anysoap_bench_filters --filter poly-interp --ratio 2.0 --block 256 --target-ms 5 --trials 1)
+add_test(NAME anysoap_bench_filters_hb_interp_smoke
+	COMMAND anysoap_bench_filters --filter hb-interp --hb-mode OutFsDiv64_Att70dB --block 256 --target-ms 5 --trials 1)
 set_tests_properties(anysoap_rx anysoap_tx anysoap_lifecycle anysoap_usage anysoap_filter_measure
-	anysoap_filter_measure_sinad anysoap_bench_poly_decimator_smoke PROPERTIES TIMEOUT 120)
+	anysoap_filter_measure_sinad anysoap_bench_filters_poly_dec_smoke anysoap_bench_filters_hb_dec_smoke
+	anysoap_bench_filters_poly_interp_smoke anysoap_bench_filters_hb_interp_smoke PROPERTIES TIMEOUT 120)
 set_tests_properties(anysoap_filter_rx_passband anysoap_filter_rx_stopband_lower anysoap_filter_rx_stopband_integer anysoap_filter_rx_clipping
 	anysoap_filter_rx_snr anysoap_filter_tx_passband anysoap_filter_tx_stopband anysoap_filter_tx_clipping
 	PROPERTIES TIMEOUT 600)
