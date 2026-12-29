@@ -164,6 +164,7 @@ size_t PolyInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out
 	const size_t phase_slot_addr_shift = m_phase_slot_addr_shift;
 	const size_t output_bit_shift = m_output_bit_shift;
 	const int16_t rounding_compensation = m_rounding_compensation;
+	const size_t taps_per_phase = m_taps_per_phase;
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
@@ -183,7 +184,7 @@ size_t PolyInterpolator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out
 
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
-			for(size_t t = 0; t < m_taps_per_phase; ++t) {
+			for(size_t t = 0; t < taps_per_phase; ++t) {
 				int16_t coeff = filter_taps[t];
 				size_t idx = (m_ring_wridx + t);
 				acc_i += static_cast<int32_t>(m_ring_buffer_i[idx]) * coeff;

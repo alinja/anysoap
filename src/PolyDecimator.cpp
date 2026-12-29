@@ -140,42 +140,65 @@ std::vector<int16_t> PolyDecimator::generate_polyphase_coeffs(size_t numPhases, 
 	return linearCoeffs;
 }
 
-size_t PolyDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out) 
+static void inline iq_dot_c(const size_t taps, 
+	const int16_t __restrict *i, const int16_t __restrict *q, const int16_t __restrict *c,
+	int32_t __restrict &acc_i, int32_t __restrict  &acc_q)
+{
+	for(size_t t = 0; t < taps; ++t) {
+		acc_i += static_cast<int32_t>(i[t]) * c[t];
+		acc_q += static_cast<int32_t>(q[t]) * c[t];
+	}
+}
+
+size_t PolyDecimator::process_block(int16_t* __restrict iq_in, size_t n, int16_t* __restrict iq_out) 
 {
 	size_t oidx = 0;
-	size_t mask = m_ring_mask >> 1;
+	const size_t mask = m_ring_mask >> 1;
 	const size_t phase_bits = m_phase_bits;
 	const size_t phase_mask = m_phase_mask;
 	const size_t phase_slot_addr_shift = m_phase_slot_addr_shift;
 	const size_t output_bit_shift = m_output_bit_shift;
 	const int16_t rounding_compensation = m_rounding_compensation;
+	const size_t taps_per_phase = m_taps_per_phase;
+	const uint32_t decim_ratio_q28 = m_decim_ratio_q28;
+	uint32_t inputphase_acc_q28 = m_inputphase_acc_q28;
+	size_t ring_wridx = m_ring_wridx;
+	
+	int16_t* __restrict ring_i = m_ring_buffer_i.data();
+	int16_t* __restrict ring_q = m_ring_buffer_q.data();
+	const int16_t* __restrict filter = m_filter.data();
 
 	for(size_t i = 0; i < n; ++i) {
 		//Double ring buffer for maskless data access
 		int16_t sample_i = iq_in[i << 1];
 		int16_t sample_q = iq_in[(i << 1) + 1];
-		m_ring_wridx = (m_ring_wridx - 1) & mask;
-		m_ring_buffer_i[m_ring_wridx] = sample_i;
-		m_ring_buffer_q[m_ring_wridx] = sample_q;
-		m_ring_buffer_i[(mask+1) + m_ring_wridx] = sample_i;
-		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
+		ring_wridx = (ring_wridx - 1) & mask;
+		ring_i[ring_wridx] = sample_i;
+		ring_q[ring_wridx] = sample_q;
+		ring_i[(mask+1) + ring_wridx] = sample_i;
+		ring_q[(mask+1) + ring_wridx] = sample_q;
 
-		m_inputphase_acc_q28 += 0x10000000; //Add 1 sample to phase
+		inputphase_acc_q28 += 0x10000000; //Add 1 sample to phase
 
-		if(m_inputphase_acc_q28 >= m_decim_ratio_q28) {
-			m_inputphase_acc_q28 -= m_decim_ratio_q28;
+		if(inputphase_acc_q28 >= decim_ratio_q28) {
+			inputphase_acc_q28 -= decim_ratio_q28;
 
-			size_t phase_select = static_cast<size_t>(m_inputphase_acc_q28 >> (28 - phase_bits)) & phase_mask;
-			const int16_t* const __restrict filter_taps = &m_filter[phase_select << phase_slot_addr_shift];
+			size_t phase_select = static_cast<size_t>(inputphase_acc_q28 >> (28 - phase_bits)) & phase_mask;
+			const int16_t* const __restrict filter_taps = &filter[phase_select << phase_slot_addr_shift];
+			const int16_t* const __restrict ring_ix = ring_i + ring_wridx;
+			const int16_t* const __restrict ring_qx = ring_q + ring_wridx;
 
 			int32_t acc_i = 0;
 			int32_t acc_q = 0;
-			for(size_t t = 0; t < m_taps_per_phase; ++t) {
-				int16_t coeff = filter_taps[t];
-				size_t idx = (m_ring_wridx + t);
-				acc_i += static_cast<int32_t>(m_ring_buffer_i[idx]) * coeff;
-				acc_q += static_cast<int32_t>(m_ring_buffer_q[idx]) * coeff;
+			for(size_t t = 0; t < taps_per_phase; ++t) {
+				//int16_t coeff = filter_taps[t];
+				//size_t idx = (ring_wridx + t);
+				//acc_i += static_cast<int32_t>(ring_i[idx]) * coeff;
+				//acc_q += static_cast<int32_t>(ring_q[idx]) * coeff;
+				acc_i += static_cast<int32_t>(ring_ix[t]) * filter_taps[t];
+				acc_q += static_cast<int32_t>(ring_qx[t]) * filter_taps[t];
 			}
+			//iq_dot_c(taps_per_phase, ring_ix, ring_qx, filter_taps, acc_i, acc_q);
 			acc_i = (acc_i + rounding_compensation) >> output_bit_shift;
 			acc_q = (acc_q + rounding_compensation) >> output_bit_shift;
 
@@ -185,7 +208,8 @@ size_t PolyDecimator::process_block(int16_t* iq_in, size_t n, int16_t* iq_out)
 			oidx++;
 		}
 	}
-
+	m_inputphase_acc_q28 = inputphase_acc_q28;
+	m_ring_wridx = ring_wridx;
 	return oidx;
 }
 
