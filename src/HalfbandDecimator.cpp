@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <iostream>
 #include <cmath>
+#include <cstring>
 
 #include <anysoap/HalfbandDecimator.hpp>
 
@@ -39,6 +40,10 @@
 //f= [0.5003 1 0.5003]/2; f=int16(f*2^15);freqz(double(f)/2^15); f
 
 namespace anysoap {
+
+namespace {
+constexpr size_t kChunkSamples = 1024;
+}
 
 static size_t ceil_exp2(size_t val) {
 	size_t p = 1;
@@ -108,6 +113,11 @@ void HalfbandDecimator::set_mode(HbMode mode)
 	m_ring_buffer_q.resize(requiredElements*2, 0);
 
 	m_ring_mask = requiredElements - 1;
+
+	const size_t history_len = m_taps - 1;
+	const size_t chunk_buffer_size = history_len + kChunkSamples;
+	m_chunk_buffer_i.resize(chunk_buffer_size, 0);
+	m_chunk_buffer_q.resize(chunk_buffer_size, 0);
 }
 
 
@@ -296,117 +306,138 @@ size_t HalfbandDecimator::process_block_3tapur(int16_t* iq_in, size_t n, int16_t
 
 size_t HalfbandDecimator::process_block_7tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
-	size_t oidx = 0;
-	const size_t mask = m_ring_mask >> 1;
-	const int16_t* const filt = m_filter.data();
-
-	for(size_t i = 0; i < n; ++i) {
-		//Double ring buffer for maskless data access
-		int16_t sample_i = iq_in[i << 1];
-		int16_t sample_q = iq_in[(i << 1) + 1];
-		m_ring_wridx = (m_ring_wridx - 1) & mask;
-		m_ring_buffer_i [m_ring_wridx] = sample_i;
-		m_ring_buffer_q[m_ring_wridx] = sample_q;
-		m_ring_buffer_i [(mask+1) + m_ring_wridx] = sample_i;
-		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
-
-		if((m_ring_wridx & 0x01) == 0) {
-			int32_t acc_i = 0;
-			int32_t acc_q = 0;
-			
-			//7tap=3mul
-			int32_t sI = 0;
-			int32_t sQ = 0;
-
-			sI =  m_ring_buffer_i [(m_ring_wridx + 3)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 3)];
-			acc_i += static_cast<int32_t>(sI) * filt[0];
-			acc_q += static_cast<int32_t>(sQ) * filt[0];
-			sI =  m_ring_buffer_i [(m_ring_wridx + 2)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 2)];
-			sI += m_ring_buffer_i [(m_ring_wridx + 4)];
-			sQ += m_ring_buffer_q[(m_ring_wridx + 4)];
-			acc_i += static_cast<int32_t>(sI) * filt[1];
-			acc_q += static_cast<int32_t>(sQ) * filt[1];
-			sI =  m_ring_buffer_i [(m_ring_wridx + 6)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 6)];
-			sI += m_ring_buffer_i [(m_ring_wridx + 0)];
-			sQ += m_ring_buffer_q[(m_ring_wridx + 0)];
-			acc_i += static_cast<int32_t>(sI) * filt[3];
-			acc_q += static_cast<int32_t>(sQ) * filt[3];
-
-			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
-			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
-
-			iq_out[oidx*2]     = acc_i;
-			iq_out[oidx*2 + 1] = acc_q;
-			oidx += 1;
-		}
+	if(n == 0) {
+		return 0;
 	}
+
+	const size_t history_len = m_taps - 1;
+	const int16_t* const filt = m_filter.data();
+	const int32_t f0 = filt[0];
+	const int32_t f1 = filt[1];
+	const int32_t f3 = filt[3];
+	const int shift = m_output_bit_shift;
+	const int32_t round = 1 << (shift - 1);
+
+	int16_t* const chunk_i = m_chunk_buffer_i.data();
+	int16_t* const chunk_q = m_chunk_buffer_q.data();
+
+	size_t oidx = 0;
+	size_t input_offset = 0;
+	bool emit = (m_ring_wridx & 0x01) != 0;
+
+	while(input_offset < n) {
+		const size_t chunk_len = std::min(kChunkSamples, n - input_offset);
+		const int16_t* const in = iq_in + (input_offset << 1);
+		int16_t* const dst_i = chunk_i + history_len;
+		int16_t* const dst_q = chunk_q + history_len;
+
+		for(size_t j = 0; j < chunk_len; ++j) {
+			const size_t in_idx = j << 1;
+			dst_i[j] = in[in_idx];
+			dst_q[j] = in[in_idx + 1];
+		}
+
+		for(size_t j = 0; j < chunk_len; ++j) {
+			if(emit) {
+				const int16_t* const v = chunk_i + j;
+				const int16_t* const u = chunk_q + j;
+
+				int32_t acc_i = static_cast<int32_t>(v[3]) * f0;
+				int32_t acc_q = static_cast<int32_t>(u[3]) * f0;
+				acc_i += (static_cast<int32_t>(v[2]) + v[4]) * f1;
+				acc_q += (static_cast<int32_t>(u[2]) + u[4]) * f1;
+				acc_i += (static_cast<int32_t>(v[0]) + v[6]) * f3;
+				acc_q += (static_cast<int32_t>(u[0]) + u[6]) * f3;
+
+				acc_i = (acc_i + round) >> shift;
+				acc_q = (acc_q + round) >> shift;
+
+				iq_out[oidx*2]     = acc_i;
+				iq_out[oidx*2 + 1] = acc_q;
+				oidx += 1;
+			}
+			emit = !emit;
+		}
+
+		std::memmove(chunk_i, chunk_i + chunk_len, history_len * sizeof(int16_t));
+		std::memmove(chunk_q, chunk_q + chunk_len, history_len * sizeof(int16_t));
+		input_offset += chunk_len;
+	}
+
+	const size_t mask = m_ring_mask >> 1;
+	m_ring_wridx = (m_ring_wridx - n) & mask;
 
 	return oidx;
 }
 
 size_t HalfbandDecimator::process_block_15tap(int16_t* iq_in, size_t n, int16_t* iq_out) 
 {
-	size_t oidx = 0;
-	const size_t mask = m_ring_mask >> 1;
-	const int16_t* const filt = m_filter.data();
-
-	for(size_t i = 0; i < n; ++i) {
-		//Double ring buffer for maskless data access
-		int16_t sample_i = iq_in[i << 1];
-		int16_t sample_q = iq_in[(i << 1) + 1];
-		m_ring_wridx = (m_ring_wridx - 1) & mask;
-		m_ring_buffer_i [m_ring_wridx] = sample_i;
-		m_ring_buffer_q[m_ring_wridx] = sample_q;
-		m_ring_buffer_i [(mask+1) + m_ring_wridx] = sample_i;
-		m_ring_buffer_q[(mask+1) + m_ring_wridx] = sample_q;
-
-		if((m_ring_wridx & 0x01) == 0) {
-			int32_t acc_i = 0;
-			int32_t acc_q = 0;
-
-			//15tap=5mul
-			int32_t sI = 0;
-			int32_t sQ = 0;
-			sI =  m_ring_buffer_i [(m_ring_wridx + 7)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 7)];
-			acc_i += static_cast<int32_t>(sI) * filt[0];
-			acc_q += static_cast<int32_t>(sQ) * filt[0];
-			sI =  m_ring_buffer_i [(m_ring_wridx + 8)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 8)];
-			sI += m_ring_buffer_i [(m_ring_wridx + 6)];
-			sQ += m_ring_buffer_q[(m_ring_wridx + 6)];
-			acc_i += static_cast<int32_t>(sI) * filt[1];
-			acc_q += static_cast<int32_t>(sQ) * filt[1];
-			sI =  m_ring_buffer_i [(m_ring_wridx + 10)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 10)];
-			sI += m_ring_buffer_i [(m_ring_wridx + 4)];
-			sQ += m_ring_buffer_q[(m_ring_wridx + 4)];
-			acc_i += static_cast<int32_t>(sI) * filt[3];
-			acc_q += static_cast<int32_t>(sQ) * filt[3];
-			sI =  m_ring_buffer_i [(m_ring_wridx + 12)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 12)];
-			sI += m_ring_buffer_i [(m_ring_wridx + 2)];
-			sQ += m_ring_buffer_q[(m_ring_wridx + 2)];
-			acc_i += static_cast<int32_t>(sI) * filt[5];
-			acc_q += static_cast<int32_t>(sQ) * filt[5];
-			sI =  m_ring_buffer_i [(m_ring_wridx + 14)];
-			sQ =  m_ring_buffer_q[(m_ring_wridx + 14)];
-			sI += m_ring_buffer_i [(m_ring_wridx + 0)];
-			sQ += m_ring_buffer_q[(m_ring_wridx + 0)];
-			acc_i += static_cast<int32_t>(sI) * filt[7];
-			acc_q += static_cast<int32_t>(sQ) * filt[7];
-
-			acc_i = (acc_i + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
-			acc_q = (acc_q + (1 << (m_output_bit_shift - 1))) >> m_output_bit_shift;
-
-			iq_out[oidx*2]     = acc_i;
-			iq_out[oidx*2 + 1] = acc_q;
-			oidx += 1;
-		}
+	if(n == 0) {
+		return 0;
 	}
+
+	const size_t history_len = m_taps - 1;
+	const int16_t* const filt = m_filter.data();
+	const int32_t f0 = filt[0];
+	const int32_t f1 = filt[1];
+	const int32_t f3 = filt[3];
+	const int32_t f5 = filt[5];
+	const int32_t f7 = filt[7];
+	const int shift = m_output_bit_shift;
+	const int32_t round = 1 << (shift - 1);
+
+	int16_t* const chunk_i = m_chunk_buffer_i.data();
+	int16_t* const chunk_q = m_chunk_buffer_q.data();
+
+	size_t oidx = 0;
+	size_t input_offset = 0;
+	bool emit = (m_ring_wridx & 0x01) != 0;
+
+	while(input_offset < n) {
+		const size_t chunk_len = std::min(kChunkSamples, n - input_offset);
+		const int16_t* const in = iq_in + (input_offset << 1);
+		int16_t* const dst_i = chunk_i + history_len;
+		int16_t* const dst_q = chunk_q + history_len;
+
+		for(size_t j = 0; j < chunk_len; ++j) {
+			const size_t in_idx = j << 1;
+			dst_i[j] = in[in_idx];
+			dst_q[j] = in[in_idx + 1];
+		}
+
+		for(size_t j = 0; j < chunk_len; ++j) {
+			if(emit) {
+				const int16_t* const v = chunk_i + j;
+				const int16_t* const u = chunk_q + j;
+
+				int32_t acc_i = static_cast<int32_t>(v[7]) * f0;
+				int32_t acc_q = static_cast<int32_t>(u[7]) * f0;
+				acc_i += (static_cast<int32_t>(v[6]) + v[8]) * f1;
+				acc_q += (static_cast<int32_t>(u[6]) + u[8]) * f1;
+				acc_i += (static_cast<int32_t>(v[4]) + v[10]) * f3;
+				acc_q += (static_cast<int32_t>(u[4]) + u[10]) * f3;
+				acc_i += (static_cast<int32_t>(v[2]) + v[12]) * f5;
+				acc_q += (static_cast<int32_t>(u[2]) + u[12]) * f5;
+				acc_i += (static_cast<int32_t>(v[0]) + v[14]) * f7;
+				acc_q += (static_cast<int32_t>(u[0]) + u[14]) * f7;
+
+				acc_i = (acc_i + round) >> shift;
+				acc_q = (acc_q + round) >> shift;
+
+				iq_out[oidx*2]     = acc_i;
+				iq_out[oidx*2 + 1] = acc_q;
+				oidx += 1;
+			}
+			emit = !emit;
+		}
+
+		std::memmove(chunk_i, chunk_i + chunk_len, history_len * sizeof(int16_t));
+		std::memmove(chunk_q, chunk_q + chunk_len, history_len * sizeof(int16_t));
+		input_offset += chunk_len;
+	}
+
+	const size_t mask = m_ring_mask >> 1;
+	m_ring_wridx = (m_ring_wridx - n) & mask;
 
 	return oidx;
 }

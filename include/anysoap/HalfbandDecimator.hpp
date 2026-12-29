@@ -39,6 +39,8 @@ private:
 
 	std::vector<int16_t> m_ring_buffer_i;
 	std::vector<int16_t> m_ring_buffer_q;
+	std::vector<int16_t> m_chunk_buffer_i;
+	std::vector<int16_t> m_chunk_buffer_q;
 	size_t m_ring_mask;
 	size_t m_ring_wridx;
 	int16_t m_prev_i1;
