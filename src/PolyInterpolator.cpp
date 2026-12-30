@@ -20,7 +20,7 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 {
 	m_phase_mask = m_num_phases - 1;
 
-	tune_decimation_ratio(decimationRatio_q28);
+	tune_interpolation_ratio(decimationRatio_q28);
 
 	std::vector<int16_t> linearCoeffs;
 	m_interp_ratio_q28 = 0x40000000;
@@ -84,10 +84,10 @@ PolyInterpolator::PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBit
 }
 
 // For fast fine-tuning without filter update
-void PolyInterpolator::tune_decimation_ratio(uint32_t decimationRatio_q28)
+void PolyInterpolator::tune_interpolation_ratio(uint32_t decimationRatio_q28)
 {
 	if(decimationRatio_q28 == 0)
-		throw std::invalid_argument("PolyInterpolator::tune_decimation_ratio: decimationRatio_q28 invalid");
+		throw std::invalid_argument("PolyInterpolator::tune_interpolation_ratio: decimationRatio_q28 invalid");
 	m_decim_ratio_q28 = decimationRatio_q28;
 }
 

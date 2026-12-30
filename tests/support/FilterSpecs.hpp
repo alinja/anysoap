@@ -52,15 +52,15 @@ constexpr double kSnrLimitDbHalfband = 90.0;
 constexpr double kSnrLimitDbPoly = 65.0;
 constexpr double kSnrLimitDbAuto = 65.0;
 
-// N of UsableBw::InFsDivN
-inline int usable_bw_divisor(anysoap::UsableBw bw)
+// N of UsableHbBw::InFsDivN
+inline int usable_bw_divisor(anysoap::RxThread::UsableHbBw bw)
 {
 	switch(bw) {
-	case anysoap::UsableBw::InFsDiv4: return 4;
-	case anysoap::UsableBw::InFsDiv8: return 8;
-	case anysoap::UsableBw::InFsDiv16: return 16;
-	case anysoap::UsableBw::InFsDiv32: return 32;
-	case anysoap::UsableBw::InFsDiv64: return 64;
+	case anysoap::RxThread::UsableHbBw::InFsDiv4: return 4;
+	case anysoap::RxThread::UsableHbBw::InFsDiv8: return 8;
+	case anysoap::RxThread::UsableHbBw::InFsDiv16: return 16;
+	case anysoap::RxThread::UsableHbBw::InFsDiv32: return 32;
+	case anysoap::RxThread::UsableHbBw::InFsDiv64: return 64;
 	}
 	return 0;
 }
@@ -79,8 +79,8 @@ inline double halfband_stage_alias_db(int divisor)
 	return 0.0;
 }
 
-// UsableBw::InFsDivN is a two-sided bandwidth of fs_in/N, so the usable band is +-fs_in/(2N)
-inline double halfband_edge_of_input_rate(anysoap::UsableBw bw)
+// UsableHbBw::InFsDivN is a two-sided bandwidth of fs_in/N, so the usable band is +-fs_in/(2N)
+inline double halfband_edge_of_input_rate(anysoap::RxThread::UsableHbBw bw)
 {
 	return 1.0 / (2.0 * usable_bw_divisor(bw));
 }
@@ -121,7 +121,7 @@ inline double halfband_chain_alias_db(int hb_ratio, int divisor)
 	return worst;
 }
 
-inline double halfband_chain_alias_db(int hb_ratio, anysoap::UsableBw bw)
+inline double halfband_chain_alias_db(int hb_ratio, anysoap::RxThread::UsableHbBw bw)
 {
 	return halfband_chain_alias_db(hb_ratio, usable_bw_divisor(bw));
 }

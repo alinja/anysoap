@@ -18,7 +18,7 @@ int select_interpolation_hb_ratio(double ratio, UsableIBw ibw, IBwSpec spec)
 		usable_edge = 0.425;
 		break;
 	default:
-		throw std::runtime_error("TxThread::set_interpolation: unsupported input bandwidth");
+		throw std::invalid_argument("TxThread::set_interpolation: unsupported input bandwidth");
 	}
 
 	double required_att_db;
@@ -27,7 +27,7 @@ int select_interpolation_hb_ratio(double ratio, UsableIBw ibw, IBwSpec spec)
 		required_att_db = 65.0;
 		break;
 	default:
-		throw std::runtime_error("TxThread::set_interpolation: unsupported bandwidth spec");
+		throw std::invalid_argument("TxThread::set_interpolation: unsupported bandwidth spec");
 	}
 
 	// Only OutFsDiv64_Att70dB stages are instantiated for now. Its usable passband is
@@ -116,7 +116,9 @@ void TxThread::set_frequency_shift(double shift_normalized)
 // configuration unchanged.
 bool TxThread::_configure_interpolation(uint32_t poly_dec_q28, size_t hb_stages)
 {
-	if(poly_dec_q28 == 0 || poly_dec_q28 > kQ28Unit || hb_stages >= 32)
+	if(poly_dec_q28 == 0)
+		poly_dec_q28 = kQ28Unit; // disabled polyphase stage
+	if(poly_dec_q28 > kQ28Unit || hb_stages >= 32)
 		return false;
 
 	const uint64_t hb_ratio = uint64_t(1) << hb_stages;
@@ -172,7 +174,7 @@ void TxThread::set_interpolation_hb(int hb_ratio)
 
 	std::lock_guard<std::mutex> lock(m_mtx);
 	if(!_configure_interpolation(m_poly_dec_q28, hb_stages))
-		throw std::invalid_argument("TxThread::set_interpolation_hb: invalid decimationRatio_q28");
+		throw std::invalid_argument("TxThread::set_interpolation_hb: invalid halfband configuration");
 }
 
 // TODO(tx): set phases
@@ -201,7 +203,7 @@ uint32_t TxThread::set_interpolation(double ratio, UsableIBw ibw, IBwSpec spec)
 	if(!_configure_interpolation(poly_decimationRatio_q28, hb_stages))
 		throw std::invalid_argument("TxThread::set_interpolation: invalid ratio");
 
-	std::cout << "TxThread::set_interpolation() hb_ratio = " << hb_ratio << " poly_decimationRatio_q28 = " << poly_decimationRatio_q28 << std::endl;
+	//std::cout << "TxThread::set_interpolation() hb_ratio = " << hb_ratio << " hb_stages = " << hb_stages << " poly_decimationRatio_q28 = " << (double)0x10000000/poly_decimationRatio_q28 << std::endl;
 
 	return poly_decimationRatio_q28;
 }
@@ -226,7 +228,7 @@ void TxThread::tune_interpolation(uint32_t poly_dec_q28)
 	if(hb_ratio > m_block_size || max_poly_out > m_block_size / hb_ratio)
 		throw std::invalid_argument("TxThread::tune_interpolation: ratio would overflow interpolation buffers");
 
-	m_int_poly0->tune_decimation_ratio(poly_dec_q28);
+	m_int_poly0->tune_interpolation_ratio(poly_dec_q28);
 	m_poly_dec_q28 = poly_dec_q28;
 	m_decimation_ratio_q28 = total_dec_q28;
 }

@@ -18,6 +18,17 @@ const double kAmp = 10000.0;
 
 }
 
+TEST(Lifecycle_Tx_Constructor,
+	"TxThread::TxThread block size validation",
+	"a zero block size is rejected with std::invalid_argument and a positive block size is accepted")
+{
+	set_context("TxThread(0) -> expect std::invalid_argument");
+	CHECK_THROWS_AS(anysoap::TxThread(0), std::invalid_argument);
+
+	set_context("TxThread(1) is accepted");
+	CHECK_NO_THROW(anysoap::TxThread(1));
+}
+
 TEST(Lifecycle_Tx_StartNullArguments,
 	"TxThread::start argument validation",
 	"a null callback or a null Soapy is rejected with std::invalid_argument before anything is "

@@ -7,21 +7,21 @@
 
 namespace anysoap_test {
 
-// Single halfband configurations. Each hb ratio is the chain of stages for a UsableBw, see set_decimation_hb
+// Single halfband configurations. Each hb ratio is the chain of stages for a RxThread::UsableHbBw, see set_decimation_hb
 inline std::vector<RxCase> halfband_cases()
 {
 	return {
-		rx_halfband(2, anysoap::UsableBw::InFsDiv4),
-		rx_halfband(2, anysoap::UsableBw::InFsDiv8),
-		rx_halfband(2, anysoap::UsableBw::InFsDiv16),
-		rx_halfband(2, anysoap::UsableBw::InFsDiv32),
-		rx_halfband(2, anysoap::UsableBw::InFsDiv64),
-		rx_halfband(4, anysoap::UsableBw::InFsDiv8),
-		rx_halfband(4, anysoap::UsableBw::InFsDiv64),
-		rx_halfband(8, anysoap::UsableBw::InFsDiv16),
-		rx_halfband(8, anysoap::UsableBw::InFsDiv64),
-		rx_halfband(16, anysoap::UsableBw::InFsDiv32),
-		rx_halfband(16, anysoap::UsableBw::InFsDiv64),
+		rx_halfband(2, anysoap::RxThread::UsableHbBw::InFsDiv4),
+		rx_halfband(2, anysoap::RxThread::UsableHbBw::InFsDiv8),
+		rx_halfband(2, anysoap::RxThread::UsableHbBw::InFsDiv16),
+		rx_halfband(2, anysoap::RxThread::UsableHbBw::InFsDiv32),
+		rx_halfband(2, anysoap::RxThread::UsableHbBw::InFsDiv64),
+		rx_halfband(4, anysoap::RxThread::UsableHbBw::InFsDiv8),
+		rx_halfband(4, anysoap::RxThread::UsableHbBw::InFsDiv64),
+		rx_halfband(8, anysoap::RxThread::UsableHbBw::InFsDiv16),
+		rx_halfband(8, anysoap::RxThread::UsableHbBw::InFsDiv64),
+		rx_halfband(16, anysoap::RxThread::UsableHbBw::InFsDiv32),
+		rx_halfband(16, anysoap::RxThread::UsableHbBw::InFsDiv64),
 	};
 }
 

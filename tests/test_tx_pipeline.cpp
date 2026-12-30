@@ -196,10 +196,10 @@ TEST(Tx_InterpolationBandwidthSpecEnums,
 
 	CHECK_THROWS_AS(default_tx.set_interpolation(
 		ratio, static_cast<anysoap::UsableIBw>(99), anysoap::IBwSpec::Pass02Attn65),
-		std::runtime_error);
+		std::invalid_argument);
 	CHECK_THROWS_AS(default_tx.set_interpolation(
 		ratio, anysoap::UsableIBw::InNyq85, static_cast<anysoap::IBwSpec>(99)),
-		std::runtime_error);
+		std::invalid_argument);
 }
 
 TEST(Tx_InterpolationCounts,
@@ -505,7 +505,8 @@ TEST(Tx_IndependentInterpolationInvalid,
 	anysoap::TxThread tx(kBlock);
 	CHECK_THROWS_AS(tx.set_interpolation_hb(3), std::invalid_argument);
 	CHECK_THROWS_AS(tx.set_interpolation_hb(0), std::invalid_argument);
-	CHECK_THROWS_AS(tx.set_interpolation_poly(0), std::invalid_argument);
+	CHECK_NO_THROW(tx.set_interpolation_poly(0));
+	CHECK_NO_THROW(tx.set_interpolation_poly(0x10000000));
 	CHECK_THROWS_AS(tx.set_interpolation_poly(0x20000000), std::invalid_argument);
 
 	set_context("poly 64x then set_interpolation_hb(128) -> throws, poly 64x still active");
@@ -529,6 +530,49 @@ TEST(Tx_IndependentInterpolationInvalid,
 	REQUIRE(k >= 1);
 	const uint64_t expected_out = ((static_cast<uint64_t>(k) - 1) << 28) / poly_q28;
 	CHECK_EQ(out.capture.size() / 2, static_cast<size_t>(expected_out));
+}
+
+TEST(Tx_PolyphaseDisableValues,
+	"TxThread::set_interpolation_poly disable handling",
+	"0 and 1x disable the polyphase stage while keeping the halfband chain, so the callback and "
+	"output follow the remaining halfband factor; set_interpolation(1.0) keeps no polyphase stage")
+{
+	const double f_u = 0.005; // inside the halfband input passband
+	const double amp = 10000.0;
+	const int hb_ratio = 2;
+	for(uint32_t disable_q28 : {0u, 0x10000000u}) {
+		set_context(cat("poly 4x, hb 2x, then set_interpolation_poly(", disable_q28, ") -> hb 2x only"));
+		TxSource source = TxSource::tone(f_u, amp);
+		TxResult out = run_tx(source, kBlock, [&](anysoap::TxThread& tx) {
+			tx.set_interpolation_poly(0x04000000); // 4x polyphase
+			tx.set_interpolation_hb(hb_ratio);
+			tx.set_interpolation_poly(disable_q28);
+		}, 20000);
+
+		const size_t expected_request = kBlock / hb_ratio;
+		size_t bad_requests = 0;
+		for(size_t r : source.requests()) {
+			if(r != expected_request) {
+				bad_requests++;
+			}
+		}
+		CHECK_EQ(bad_requests, static_cast<size_t>(0));
+
+		const size_t k = source.total_returned();
+		REQUIRE(k >= 1);
+		CHECK_EQ(out.capture.size() / 2, k * static_cast<size_t>(hb_ratio));
+		CHECK(out.max_write <= kBlock);
+
+		const size_t n = out.capture.size() / 2;
+		REQUIRE(n > kSkipTransient * 4);
+		CHECK_NEAR(estimate_freq(out.capture.data(), n, kSkipTransient), f_u / hb_ratio, kFreqTol);
+		CHECK_NEAR(gain_of(out.capture, amp), 1.0, kGainTol);
+	}
+
+	set_context("set_interpolation(1.0) keeps no polyphase stage; tune throws std::runtime_error");
+	anysoap::TxThread unit(kBlock);
+	CHECK_EQ(unit.set_interpolation(1.0), static_cast<uint32_t>(0x10000000));
+	CHECK_THROWS_AS(unit.tune_interpolation(0x08000000), std::runtime_error);
 }
 
 TEST(Tx_TuneInterpolationPolyOnly,
@@ -598,6 +642,8 @@ TEST(Tx_TuneInterpolationValidation,
 {
 	set_context("no polyphase stage (passthrough and halfband-only) rejects tuning");
 	anysoap::TxThread bare(kBlock);
+	CHECK_THROWS_AS(bare.tune_interpolation(0), std::invalid_argument);
+	CHECK_THROWS_AS(bare.tune_interpolation(0x10000001), std::invalid_argument);
 	CHECK_THROWS_AS(bare.tune_interpolation(0x08000000), std::runtime_error);
 	bare.set_interpolation_hb(2);
 	CHECK_THROWS_AS(bare.tune_interpolation(0x08000000), std::runtime_error);

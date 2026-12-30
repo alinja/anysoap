@@ -17,6 +17,7 @@
 // * Is thread-safe using locking, and callback is called outside the lock.
 //
 // Processing available:
+// * Constructor throws std::invalid_argument for a zero block size.
 // * DC compensation
 // * IQ demodulation
 // * Polyphase decimation with Halfband pre-filters, an optional integer pre-stage
@@ -42,9 +43,6 @@ public:
 	virtual void anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs) = 0;
 };
 
-//Usable input BW, for set_decimation_hb() direct use
-enum class UsableBw { InFsDiv4, InFsDiv8, InFsDiv16, InFsDiv32, InFsDiv64 };
-
 //Usable output BW percentage relative to nyquist
 enum class UsableOBw { OutNyq85 };
 
@@ -53,6 +51,9 @@ enum class OBwSpec { Pass02Attn65 };
 
 class RxThread {
 public:
+	// Usable input BW, for set_decimation_hb() direct use
+	enum class UsableHbBw { InFsDiv4, InFsDiv8, InFsDiv16, InFsDiv32, InFsDiv64 };
+
 	RxThread(size_t block_size = 1024*16);
 	RxThread(const RxThread&) = delete;
 	RxThread& operator=(const RxThread&) = delete;
@@ -60,15 +61,20 @@ public:
 
 	void set_compensator(bool dc = true);
 	void set_frequency_shift(double shift_normalized);
-	void set_decimation_hb(int ratio, UsableBw bw);
-	// Configure only the integer pre-decimation stage; 0 disables it
+	void set_decimation_hb(int ratio, UsableHbBw bw);
+	// Configure only the integer pre-decimation stage; 0 or 1 disables it
 	void set_decimation_poly_i(int ratio);
-	// Configure only the final/fractional polyphase stage; 0 disables it
+	// Configure only the final/fractional polyphase stage; 0 or 1x (0x10000000) disables it
 	void set_decimation_poly(uint32_t decimationRatio_q28);
-	// Returns the final fractional polyphase ratio q28, or 0 when the integer pre-stage is used
+	// Configure the decimation chain and return the fractional polyphase stage's own ratio in q28,
+	// including when the integer pre-stage is also used. The return value can be passed to
+	// tune_decimation().
 	uint32_t set_decimation(double ratio, UsableOBw obw=UsableOBw::OutNyq85, OBwSpec spec=OBwSpec::Pass02Attn65);
 	// Clear all configured RX processing stages and return to passthrough
 	void clear_decimation();
+	// Fine-tune the fractional polyphase stage ratio in q28 without rebuilding filters. Works whenever
+	// that stage is configured, including alongside the integer pre-stage. Throws std::runtime_error
+	// when no polyphase decimation stage is configured.
 	void tune_decimation(uint32_t decimationRatio_q28);
 	void start(Soapy *soapy, RxCallbackIf* cb);
 	void stop();
@@ -76,6 +82,7 @@ public:
 private:
 	void worker_function();
 	void worker_loop();
+	void _set_decimation_poly(uint32_t decimationRatio_q28);
 
 	std::mutex m_mtx;          //protects processing states
 	std::mutex m_mtx_thread;   //protects thread state

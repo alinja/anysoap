@@ -20,14 +20,14 @@ int poly_phase_bits_for_ratio(uint32_t decimationRatio_q28)
 	return phase_bits;
 }
 
-int usable_bw_divisor(UsableBw bw)
+int usable_bw_divisor(RxThread::UsableHbBw bw)
 {
 	switch(bw) {
-	case UsableBw::InFsDiv4: return 4;
-	case UsableBw::InFsDiv8: return 8;
-	case UsableBw::InFsDiv16: return 16;
-	case UsableBw::InFsDiv32: return 32;
-	case UsableBw::InFsDiv64: return 64;
+	case RxThread::UsableHbBw::InFsDiv4: return 4;
+	case RxThread::UsableHbBw::InFsDiv8: return 8;
+	case RxThread::UsableHbBw::InFsDiv16: return 16;
+	case RxThread::UsableHbBw::InFsDiv32: return 32;
+	case RxThread::UsableHbBw::InFsDiv64: return 64;
 	}
 	return 0;
 }
@@ -44,7 +44,7 @@ double halfband_stage_att_db(int divisor)
 	return 0.0;
 }
 
-UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, OBwSpec spec)
+RxThread::UsableHbBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, OBwSpec spec)
 {
 	double edge;
 	switch(obw) {
@@ -52,7 +52,7 @@ UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, OBw
 		edge = 0.425;
 		break;
 	default:
-		throw std::runtime_error("RxThread::set_decimation: unsupported output bandwidth");
+		throw std::invalid_argument("RxThread::set_decimation: unsupported output bandwidth");
 	}
 
 	double required_att_db;
@@ -61,24 +61,24 @@ UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, OBw
 		required_att_db = 65.0;
 		break;
 	default:
-		throw std::runtime_error("RxThread::set_decimation: unsupported bandwidth spec");
+		throw std::invalid_argument("RxThread::set_decimation: unsupported bandwidth spec");
 	}
 
 	if(hb_ratio <= 1)
-		return UsableBw::InFsDiv16;
+		return RxThread::UsableHbBw::InFsDiv16;
 
-	// The halfband chain must pass the output usable band. A UsableBw with
+	// The halfband chain must pass the output usable band. A UsableHbBw with
 	// divisor N has passband edge 1/(2N) of its input rate; the output band
 	// maps to edge/(total ratio) there.
 	const double max_divisor = total_ratio / (2.0 * edge);
-	static const struct { UsableBw bw; int divisor; } candidates[] = {
-		{ UsableBw::InFsDiv64, 64 },
-		{ UsableBw::InFsDiv32, 32 },
-		{ UsableBw::InFsDiv16, 16 },
-		{ UsableBw::InFsDiv8, 8 },
-		{ UsableBw::InFsDiv4, 4 },
+	static const struct { RxThread::UsableHbBw bw; int divisor; } candidates[] = {
+		{ RxThread::UsableHbBw::InFsDiv64, 64 },
+		{ RxThread::UsableHbBw::InFsDiv32, 32 },
+		{ RxThread::UsableHbBw::InFsDiv16, 16 },
+		{ RxThread::UsableHbBw::InFsDiv8, 8 },
+		{ RxThread::UsableHbBw::InFsDiv4, 4 },
 	};
-	UsableBw hb_bw = UsableBw::InFsDiv16;
+	RxThread::UsableHbBw hb_bw = RxThread::UsableHbBw::InFsDiv16;
 	bool found = false;
 	for(const auto& c : candidates) {
 		// A chain of hb_ratio stages needs the last divisor to stay >= 4
@@ -91,7 +91,7 @@ UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, OBw
 		}
 	}
 	if(!found)
-		throw std::runtime_error("RxThread::set_decimation: no halfband chain supports the output bandwidth");
+		throw std::invalid_argument("RxThread::set_decimation: no halfband chain supports the output bandwidth");
 
 	double weakest_att_db = 1e9;
 	int divisor = usable_bw_divisor(hb_bw);
@@ -100,7 +100,7 @@ UsableBw select_halfband_bw(double total_ratio, int hb_ratio, UsableOBw obw, OBw
 		divisor /= 2;
 	}
 	if(weakest_att_db < required_att_db)
-		throw std::runtime_error("RxThread::set_decimation: halfband chain does not meet bandwidth spec");
+		throw std::invalid_argument("RxThread::set_decimation: halfband chain does not meet bandwidth spec");
 
 	return hb_bw;
 }
@@ -123,6 +123,8 @@ RxThread::RxThread(size_t block_size) :
 
 	m_hb_decimate_stages = 0;
 	m_decimation_ratio_q28 = 0x10000000;
+	if(block_size == 0)
+		throw std::invalid_argument("RxThread::RxThread: invalid block_size");
 	m_read_block_size = block_size;
 	m_read_time_out = 100000;
 	
@@ -170,7 +172,7 @@ void RxThread::set_frequency_shift(double shift_normalized)
 //for 4-16 poly: BY2_8   BY4_16 BY8_32 BY16_64
 //for 2-16 poly: BY2_4   BY4_8  BY8_16 BY16_32
 
-void RxThread::set_decimation_hb(int ratio, UsableBw bw)
+void RxThread::set_decimation_hb(int ratio, RxThread::UsableHbBw bw)
 {
 	std::lock_guard<std::mutex> lock(m_mtx);
 
@@ -197,88 +199,88 @@ void RxThread::set_decimation_hb(int ratio, UsableBw bw)
 		m_hb_decimate_stages = 0;
 	} else if(ratio == 2) { // BY2
 		switch(bw) {
-		case UsableBw::InFsDiv4:
+		case RxThread::UsableHbBw::InFsDiv4:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
-		case UsableBw::InFsDiv8:
+		case RxThread::UsableHbBw::InFsDiv8:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
-		case UsableBw::InFsDiv16:
+		case RxThread::UsableHbBw::InFsDiv16:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
-		case UsableBw::InFsDiv32:
+		case RxThread::UsableHbBw::InFsDiv32:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			break;
-		case UsableBw::InFsDiv64:
+		case RxThread::UsableHbBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
 			break;
 		default:
-			throw std::runtime_error("RxThread::set_decimation_hb: unsupported bandwidth");
+			throw std::invalid_argument("RxThread::set_decimation_hb: unsupported bandwidth");
 		}
 		m_hb_decimate_stages = 1;
 	} else if(ratio == 4) { // BY4
 		switch(bw) {
-		case UsableBw::InFsDiv8:
+		case RxThread::UsableHbBw::InFsDiv8:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
-		case UsableBw::InFsDiv16:
+		case RxThread::UsableHbBw::InFsDiv16:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
-		case UsableBw::InFsDiv32:
+		case RxThread::UsableHbBw::InFsDiv32:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
-		case UsableBw::InFsDiv64:
+		case RxThread::UsableHbBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			break;
 		default:
-			throw std::runtime_error("RxThread::set_decimation_hb: unsupported bandwidth");
+			throw std::invalid_argument("RxThread::set_decimation_hb: unsupported bandwidth");
 		}
 		m_hb_decimate_stages = 2;
 	} else if(ratio == 8) { // BY8
 		switch(bw) {
-		case UsableBw::InFsDiv16:
+		case RxThread::UsableHbBw::InFsDiv16:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
-		case UsableBw::InFsDiv32:
+		case RxThread::UsableHbBw::InFsDiv32:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
-		case UsableBw::InFsDiv64:
+		case RxThread::UsableHbBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			break;
 		default:
-			throw std::runtime_error("RxThread::set_decimation_hb: unsupported bandwidth");
+			throw std::invalid_argument("RxThread::set_decimation_hb: unsupported bandwidth");
 		}
 		m_hb_decimate_stages = 3;
 	} else if(ratio == 16) { // BY16
 		switch(bw) {
-		case UsableBw::InFsDiv32:
+		case RxThread::UsableHbBw::InFsDiv32:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			m_dec_h3 = new HalfbandDecimator(HbMode::InFsDiv4_Att70dB);
 			break;
-		case UsableBw::InFsDiv64:
+		case RxThread::UsableHbBw::InFsDiv64:
 			m_dec_h0 = new HalfbandDecimator(HbMode::InFsDiv64_Att70dB);
 			m_dec_h1 = new HalfbandDecimator(HbMode::InFsDiv32_Att99dB);
 			m_dec_h2 = new HalfbandDecimator(HbMode::InFsDiv16_Att85dB);
 			m_dec_h3 = new HalfbandDecimator(HbMode::InFsDiv8_Att65dB);
 			break;
 		default:
-			throw std::runtime_error("RxThread::set_decimation_hb: unsupported bandwidth");
+			throw std::invalid_argument("RxThread::set_decimation_hb: unsupported bandwidth");
 		}
 		m_hb_decimate_stages = 4;
 	} else {
-		throw std::runtime_error("RxThread::set_decimation_hb: only power-of-2 ratios are supported");
+		throw std::invalid_argument("RxThread::set_decimation_hb: only power-of-2 ratios are supported");
 	}
 }
 
@@ -290,7 +292,7 @@ void RxThread::set_decimation_poly_i(int ratio)
 	}
 
 	PolyDecimator* dec_poly1 = 0;
-	if(ratio != 0) {
+	if(ratio > 1) {
 		uint32_t decimationRatio_q28 = static_cast<uint32_t>(ratio) * 0x10000000u;
 		dec_poly1 = new PolyDecimator(decimationRatio_q28, 1);
 	}
@@ -302,8 +304,9 @@ void RxThread::set_decimation_poly_i(int ratio)
 	m_dec_poly1 = dec_poly1;
 }
 
-// Set ratio or 0 for no fractional polyphase decimator. Leaves the integer pre-stage untouched.
-void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
+// Internal fractional-stage setup; leaves the integer pre-stage untouched. A ratio of 0 disables
+// the stage, while a real 1x ratio is still allowed here for the auto configuration path.
+void RxThread::_set_decimation_poly(uint32_t decimationRatio_q28)
 {
 	PolyDecimator* dec_poly0 = 0;
 	if( decimationRatio_q28 != 0) {
@@ -317,11 +320,19 @@ void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
 	m_decimation_ratio_q28 = decimationRatio_q28;
 }
 
+// Set ratio or 0/1x to disable the fractional polyphase decimator. Leaves the integer pre-stage untouched.
+void RxThread::set_decimation_poly(uint32_t decimationRatio_q28)
+{
+	if(decimationRatio_q28 == 0 || decimationRatio_q28 == 0x10000000u)
+		decimationRatio_q28 = 0;
+	_set_decimation_poly(decimationRatio_q28);
+}
+
 // Changing filters during streaming is not atomic
 uint32_t RxThread::set_decimation(double ratio, UsableOBw obw, OBwSpec spec)
 {
 	if(!std::isfinite(ratio) || ratio < 1.0)
-		throw std::runtime_error("RxThread::set_decimation: invalid polyphase ratio");
+		throw std::invalid_argument("RxThread::set_decimation: invalid polyphase ratio");
 
 	// Transfer factors of 2 into halfband stages while the residual is still above
 	// the preferred single-stage ratio. At least a factor of 8 of decimation remains
@@ -333,7 +344,7 @@ uint32_t RxThread::set_decimation(double ratio, UsableOBw obw, OBwSpec spec)
 		ratio_poly /= 2.0;
 	}
 
-	const UsableBw hb_bw = select_halfband_bw(ratio, hb_ratio, obw, spec);
+	const UsableHbBw hb_bw = select_halfband_bw(ratio, hb_ratio, obw, spec);
 
 	// If still too large for poly0, transfer the largest integer factor <= 15
 	// that leaves poly0 at least 1.5 into the integer poly1 stage.
@@ -344,20 +355,22 @@ uint32_t RxThread::set_decimation(double ratio, UsableOBw obw, OBwSpec spec)
 	}
 
 	if(ratio_poly > 15.0) {
-		throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
+		throw std::invalid_argument("RxThread::set_decimation: polyphase ratio too high");
 	}
 	const uint32_t poly0_decimation_ratio_q28 =
 		static_cast<uint32_t>(std::llround(ratio_poly * kQ28Unit));
 	const uint32_t min_q28 = poly1_ratio ? 0x18000000u : 0x10000000u;
 	if(poly0_decimation_ratio_q28 < min_q28 || poly0_decimation_ratio_q28 > 0xf0000000u) {
-		throw std::runtime_error("RxThread::set_decimation: polyphase ratio too high");
+		throw std::invalid_argument("RxThread::set_decimation: polyphase ratio too high");
 	}
 
 	set_decimation_hb(hb_ratio, hb_bw);
 	set_decimation_poly_i(poly1_ratio);
-	set_decimation_poly(poly0_decimation_ratio_q28);
+	_set_decimation_poly(poly0_decimation_ratio_q28);
 
-	return poly1_ratio ? 0 : poly0_decimation_ratio_q28;
+	//std::cout << "RxThread::set_decimation() hb_ratio = " << hb_ratio << " hb_bw_div = " << (hb_ratio > 1 ? usable_bw_divisor(hb_bw) : 0) << " poly1_ratio = " << poly1_ratio << " poly0_decimationRatio_q28 = " << poly0_decimation_ratio_q28/(double)0x10000000 << std::endl;
+
+	return poly0_decimation_ratio_q28;
 }
 
 void RxThread::clear_decimation()
@@ -402,14 +415,15 @@ void RxThread::clear_decimation()
 // For fast fine-tuning without filter update
 void RxThread::tune_decimation(uint32_t decimationRatio_q28)
 {
+	if(decimationRatio_q28 < 0x10000000u || decimationRatio_q28 > 0xf0000000u)
+		throw std::invalid_argument("RxThread::tune_decimation: decimationRatio_q28 invalid");
+
 	std::lock_guard<std::mutex> lock(m_mtx);
-	
-	if(m_dec_poly1) {
-		throw std::runtime_error("RxThread::tune_decimation: cannot tune with integer polyphase stage configured");
-	}
-	if(m_dec_poly0) {
-		m_dec_poly0->tune_decimation_ratio(decimationRatio_q28);
-	}
+
+	if(!m_dec_poly0)
+		throw std::runtime_error("RxThread::tune_decimation: no polyphase decimation stage configured");
+	m_dec_poly0->tune_decimation_ratio(decimationRatio_q28);
+	m_decimation_ratio_q28 = decimationRatio_q28;
 }
 
 void RxThread::start(Soapy *soapy, RxCallbackIf* cb)

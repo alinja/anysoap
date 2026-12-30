@@ -29,7 +29,7 @@ TEST(Usage_Rx_FailedSetterKeepsStreaming,
 		{"set_decimation(10), then set_decimation(4000): exceeds halfband 16 x integer 15 x fractional 15",
 			[](anysoap::RxThread& rx) { rx.set_decimation(4000); }},
 		{"set_decimation(10), then set_decimation_hb(3): not a power of two",
-			[](anysoap::RxThread& rx) { rx.set_decimation_hb(3, anysoap::UsableBw::InFsDiv16); }},
+			[](anysoap::RxThread& rx) { rx.set_decimation_hb(3, anysoap::RxThread::UsableHbBw::InFsDiv16); }},
 	};
 
 	reset_fake_with_rx_tone(0.01, 10000.0);

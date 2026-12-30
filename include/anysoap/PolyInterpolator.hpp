@@ -24,7 +24,7 @@ public:
 
 	PolyInterpolator(uint32_t decimationRatio_q28, size_t phaseBits=8);
 
-	void tune_decimation_ratio(uint32_t decimationRatio_q28);
+	void tune_interpolation_ratio(uint32_t decimationRatio_q28);
 	// Upper bound on the output produced by a block of n inputs at the given ratio, including
 	// the carried phase accumulator. Does not modify the filter or the ratio.
 	size_t max_output_samples(size_t n, uint32_t decimationRatio_q28) const;

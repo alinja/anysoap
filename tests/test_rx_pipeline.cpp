@@ -234,7 +234,8 @@ TEST(Rx_IntegerPolyStageIndependence,
 TEST(Rx_DecimationHighRatios,
 	"RxThread::set_decimation -> halfband chain + integer poly1 + fractional poly0",
 	"ratios above the single-poly function limit use two polyphase stages: output count follows the "
-	"requested total ratio, tone frequency moves by it, and set_decimation returns 0 for the split configuration")
+	"requested total ratio, tone frequency moves by it, and set_decimation returns the fractional "
+	"polyphase ratio q28 for the split configuration")
 {
 	const double ratios[] = {250.0, 1000.0};
 	const size_t n_out = 2048;
@@ -249,7 +250,7 @@ TEST(Rx_DecimationHighRatios,
 			RxResult out = run_rx(input, kBlock, [&](anysoap::RxThread& rx) {
 				q28 = rx.set_decimation(ratio);
 			});
-			CHECK_EQ(q28, static_cast<uint32_t>(0));
+			CHECK(q28 != static_cast<uint32_t>(0));
 			const size_t out_n = out.data.size() / 2;
 			REQUIRE(out_n > kSkipTransient + 512);
 			CHECK_NEAR(static_cast<double>(out_n), n_in / ratio, 8.0);
@@ -262,8 +263,9 @@ TEST(Rx_DecimationHighRatios,
 TEST(Rx_DecimationSplitSelection,
 	"RxThread::set_decimation integer/fractional split selection and boundaries",
 	"residual ratios 15.1, 22.5, 62.5, 125 and 225 after halfband 16 are split into an integer "
-	"poly1 and fractional poly0, tune_decimation is rejected while poly1 is active, the total "
-	"output rate and frequency match, and residual 15 keeps the single-stage path tunable")
+	"poly1 and fractional poly0, set_decimation returns the fractional ratio and tune_decimation "
+	"works while poly1 is active, the total output rate and frequency match, and residual 15 keeps "
+	"the single-stage path tunable")
 {
 	const double residuals[] = {15.1, 22.5, 62.5, 125.0, 225.0};
 	const size_t n_out = 256;
@@ -271,9 +273,9 @@ TEST(Rx_DecimationSplitSelection,
 		const double total = 16.0 * residual;
 		anysoap::RxThread rx(kBlock);
 		uint32_t q28 = rx.set_decimation(total, anysoap::UsableOBw::OutNyq85);
-		set_context(cat("residual ", residual, " total ", total, " -> two-stage sentinel and rejected tune"));
-		CHECK_EQ(q28, static_cast<uint32_t>(0));
-		CHECK_THROWS_AS(rx.tune_decimation(0x20000000), std::runtime_error);
+		set_context(cat("residual ", residual, " total ", total, " -> two-stage returned ratio and tune accepted"));
+		CHECK(q28 != static_cast<uint32_t>(0));
+		CHECK_NO_THROW(rx.tune_decimation(q28));
 
 		set_context(cat("residual ", residual, " total ", total, " -> output rate and tone"));
 		const size_t n_in = static_cast<size_t>(std::ceil((n_out + kSkipTransient + 32) * total));
@@ -332,9 +334,79 @@ TEST(Rx_DecimationCapacity,
 	set_context("total 3600: hb 16 x integer 15 x fractional 15 is accepted");
 	CHECK_NO_THROW(rx.set_decimation(3600.0));
 	set_context("total 3601 exceeds hb16 x 225");
-	CHECK_THROWS_AS(rx.set_decimation(3601.0), std::runtime_error);
+	CHECK_THROWS_AS(rx.set_decimation(3601.0), std::invalid_argument);
 	set_context("total 2000 is accepted within the 3600 limit");
 	CHECK_NO_THROW(rx.set_decimation(2000.0));
+}
+
+TEST(Rx_DecimationArguments,
+	"RxThread::set_decimation / set_decimation_hb / tune_decimation argument validation",
+	"invalid decimation ratios, unsupported output bandwidth enums and halfband bandwidths throw "
+	"std::invalid_argument; tune_decimation validates its q28 value first and throws "
+	"std::runtime_error when no fractional polyphase stage is configured")
+{
+	anysoap::RxThread rx(kBlock);
+
+	set_context("ratio below 1 -> expect std::invalid_argument");
+	CHECK_THROWS_AS(rx.set_decimation(0.5), std::invalid_argument);
+
+	set_context("unsupported output bandwidth enum -> expect std::invalid_argument");
+	CHECK_THROWS_AS(rx.set_decimation(4.0, static_cast<anysoap::UsableOBw>(99),
+		anysoap::OBwSpec::Pass02Attn65), std::invalid_argument);
+
+	set_context("unsupported bandwidth spec enum -> expect std::invalid_argument");
+	CHECK_THROWS_AS(rx.set_decimation(4.0, anysoap::UsableOBw::OutNyq85,
+		static_cast<anysoap::OBwSpec>(99)), std::invalid_argument);
+
+	set_context("set_decimation_hb non-power-of-two ratio -> expect std::invalid_argument");
+	CHECK_THROWS_AS(rx.set_decimation_hb(3, anysoap::RxThread::UsableHbBw::InFsDiv16),
+		std::invalid_argument);
+
+	set_context("set_decimation_hb unsupported bandwidth enum -> expect std::invalid_argument");
+	CHECK_THROWS_AS(rx.set_decimation_hb(2, static_cast<anysoap::RxThread::UsableHbBw>(99)),
+		std::invalid_argument);
+
+	set_context("tune_decimation validates q28 before checking for a stage");
+	CHECK_THROWS_AS(rx.tune_decimation(0x0fffffff), std::invalid_argument);
+	CHECK_THROWS_AS(rx.tune_decimation(0xf0000001), std::invalid_argument);
+	CHECK_THROWS_AS(rx.tune_decimation(0x70000000), std::runtime_error);
+}
+
+TEST(Rx_PolyphaseDisableValues,
+	"RxThread::set_decimation_poly / set_decimation_poly_i disable handling",
+	"0 and 1x disable the fractional polyphase stage, and 0 and 1 disable the integer pre-stage, "
+	"after the stage was configured; set_decimation(1.0) keeps its 1x polyphase stage tunable")
+{
+	const size_t n = 4096;
+	std::vector<int16_t> input(n * 2);
+	fill_pattern(input.data(), n, 0);
+
+	struct Case {
+		const char* what;
+		std::function<void(anysoap::RxThread&)> configure;
+	};
+	const Case cases[] = {
+		{"poly 2x then set_decimation_poly(0) -> passthrough",
+			[](anysoap::RxThread& rx) { rx.set_decimation_poly(0x20000000); rx.set_decimation_poly(0); }},
+		{"poly 2x then set_decimation_poly(1x) -> passthrough",
+			[](anysoap::RxThread& rx) { rx.set_decimation_poly(0x20000000); rx.set_decimation_poly(0x10000000); }},
+		{"integer poly 4 then set_decimation_poly_i(0) -> passthrough",
+			[](anysoap::RxThread& rx) { rx.set_decimation_poly_i(4); rx.set_decimation_poly_i(0); }},
+		{"integer poly 4 then set_decimation_poly_i(1) -> passthrough",
+			[](anysoap::RxThread& rx) { rx.set_decimation_poly_i(4); rx.set_decimation_poly_i(1); }},
+	};
+	for(const Case& c : cases) {
+		set_context(c.what);
+		RxResult out = run_rx(input, kBlock, c.configure);
+		CHECK_EQ(out.data.size(), input.size());
+		CHECK_EQ(first_mismatch(out.data, input), input.size());
+	}
+
+	set_context("set_decimation(1.0) keeps its 1x polyphase stage and returns a tunable q28");
+	anysoap::RxThread unit(kBlock);
+	const uint32_t q28 = unit.set_decimation(1.0);
+	CHECK_EQ(q28, static_cast<uint32_t>(0x10000000));
+	CHECK_NO_THROW(unit.tune_decimation(q28));
 }
 
 TEST(Rx_ShiftThenDecimate,

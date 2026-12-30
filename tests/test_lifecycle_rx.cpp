@@ -18,6 +18,17 @@ const double kAmp = 10000.0;
 
 }
 
+TEST(Lifecycle_Rx_Constructor,
+	"RxThread::RxThread block size validation",
+	"a zero block size is rejected with std::invalid_argument and a positive block size is accepted")
+{
+	set_context("RxThread(0) -> expect std::invalid_argument");
+	CHECK_THROWS_AS(anysoap::RxThread(0), std::invalid_argument);
+
+	set_context("RxThread(1) is accepted");
+	CHECK_NO_THROW(anysoap::RxThread(1));
+}
+
 TEST(Lifecycle_Rx_StartNullArguments,
 	"RxThread::start argument validation",
 	"a null callback or a null Soapy is rejected with std::invalid_argument before anything is "
@@ -316,7 +327,7 @@ TEST(Lifecycle_Rx_CallbackMetadata,
 
 TEST(Lifecycle_Rx_IntegerPolySetter,
 	"RxThread::set_decimation_poly_i",
-	"integer ratios 1..15 are accepted, 0 disables the integer stage, invalid values throw "
+	"integer ratios 2..15 configure, 0 and 1 disable the integer stage, invalid values throw "
 	"std::invalid_argument, and the thread still streams after accepted and rejected setups")
 {
 	reset_fake_with_rx_tone(kTone, kAmp);
@@ -330,14 +341,16 @@ TEST(Lifecycle_Rx_IntegerPolySetter,
 	set_context("integer ratio above 15 -> expect std::invalid_argument");
 	CHECK_THROWS_AS(rx.set_decimation_poly_i(16), std::invalid_argument);
 
-	set_context("valid integer ratios 1..15 accepted");
-	for(int ratio = 1; ratio <= 15; ++ratio) {
+	set_context("valid integer ratios 2..15 accepted, 0 and 1 disable");
+	for(int ratio = 2; ratio <= 15; ++ratio) {
 		CHECK_NO_THROW(rx.set_decimation_poly_i(ratio));
 	}
+	CHECK_NO_THROW(rx.set_decimation_poly_i(1));
+	CHECK_NO_THROW(rx.set_decimation_poly_i(0));
 
-	set_context("configure poly0, clear poly1, start/stream/stop");
+	set_context("configure poly0, clear poly1 with 1, start/stream/stop");
 	rx.set_decimation_poly(0x20000000); // ratio 2
-	rx.set_decimation_poly_i(0);
+	rx.set_decimation_poly_i(1);
 	rx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(200, kTimeout));
 	rx.stop();
@@ -356,7 +369,7 @@ TEST(Lifecycle_Rx_IntegerPolyStageRestart,
 	RxProbe probe;
 	anysoap::RxThread rx(kBlock);
 
-	rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv16);
+	rx.set_decimation_hb(2, anysoap::RxThread::UsableHbBw::InFsDiv16);
 	rx.set_decimation_poly_i(5);
 	rx.set_decimation_poly(0x20000000);
 
@@ -397,10 +410,10 @@ TEST(Lifecycle_Rx_IntegerPolyStageRestart,
 	CHECK_NO_THROW(fresh.clear_decimation());
 }
 
-TEST(Lifecycle_Rx_IntegerPolyTuneRejected,
+TEST(Lifecycle_Rx_IntegerPolyTune,
 	"RxThread::tune_decimation with the integer poly stage active",
-	"tuning is rejected while poly1 is configured, leaving the stream usable; after clearing poly1, "
-	"single-stage tuning works as before")
+	"tuning the fractional polyphase stage works while poly1 is configured and the stream remains "
+	"usable; after clearing poly1, single-stage tuning works as before")
 {
 	reset_fake_with_rx_tone(kTone, kAmp);
 	anysoap::Soapy sdr("driver=fake");
@@ -411,10 +424,10 @@ TEST(Lifecycle_Rx_IntegerPolyTuneRejected,
 	rx.set_decimation_poly(0x20000000); // ratio 2
 	rx.set_decimation_poly_i(4);
 
-	set_context("tune with poly1 active -> expect std::runtime_error");
-	CHECK_THROWS_AS(rx.tune_decimation(0x21000000), std::runtime_error);
+	set_context("tune with poly1 active -> expect no throw");
+	CHECK_NO_THROW(rx.tune_decimation(0x21000000));
 
-	set_context("stream still usable after rejected tune");
+	set_context("stream still usable after tune");
 	rx.start(&sdr, &probe);
 	REQUIRE(probe.wait_for_samples(200, kTimeout));
 	rx.stop();

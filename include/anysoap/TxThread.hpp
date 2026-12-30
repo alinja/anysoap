@@ -18,6 +18,7 @@
 // * Is thread-safe using locking, and callback is called outside the lock.
 //
 // Processing available:
+// * Constructor throws std::invalid_argument for a zero block size.
 // * DC compensation
 // * IQ demodulation
 // * Polyphase interpolation with Halfband pre-filters
@@ -62,15 +63,17 @@ public:
 	// The polyphase ratio is kept; the callback block size follows the combined ratio.
 	void set_interpolation_hb(int hb_ratio);
 	// Configure only the polyphase interpolation stage's own ratio in q28 (0x10000000 = 1x).
-	// The halfband chain is kept; the callback block size follows the combined ratio.
+	// 0 or 1x disables the polyphase stage. The halfband chain is kept and the callback block
+	// size follows the combined ratio.
 	void set_interpolation_poly(uint32_t decimationRatio_q28);
 	// Configure the interpolation chain and return the polyphase stage's own ratio in q28
-	// (0x10000000 = 1x), suitable for tune_interpolation().
+	// (0x10000000 = 1x), suitable for tune_interpolation() when a polyphase stage is configured.
 	uint32_t set_interpolation(double ratio,
 		UsableIBw ibw=UsableIBw::InNyq85, IBwSpec spec=IBwSpec::Pass02Attn65);
 	// Fine-tune only the polyphase stage ratio in q28 without rebuilding filters. The halfband
 	// chain is unchanged, the callback size is unchanged, and a tune that would overflow the
-	// block-size buffers is rejected without changing the current configuration.
+	// block-size buffers is rejected without changing the current configuration. Throws
+	// std::runtime_error when no polyphase interpolation stage is configured.
 	void tune_interpolation(uint32_t poly_dec_q28);
 	void start(Soapy *soapy, TxCallbackIf* cb);
 	void stop();

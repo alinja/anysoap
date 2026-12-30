@@ -107,11 +107,11 @@ struct RxCase {
 	RxKind kind;
 	double ratio;          // Polyphase/IntegerPolyphase: its ratio. Auto: total ratio asked for. Halfband: unused
 	int hb;                // halfband ratio (1 = none); for Auto the one set_decimation is expected to pick
-	anysoap::UsableBw bw;  // input bandwidth for direct halfband cases
+	anysoap::RxThread::UsableHbBw bw;  // input bandwidth for direct halfband cases
 	anysoap::UsableOBw obw; // output bandwidth for Auto cases
 };
 
-inline RxCase rx_halfband(int hb, anysoap::UsableBw bw)
+inline RxCase rx_halfband(int hb, anysoap::RxThread::UsableHbBw bw)
 {
 	return RxCase{"HB x" + std::to_string(hb) + " DIV" + std::to_string(usable_bw_divisor(bw)),
 		RxKind::Halfband, static_cast<double>(hb), hb, bw, anysoap::UsableOBw::OutNyq85};
@@ -120,24 +120,24 @@ inline RxCase rx_halfband(int hb, anysoap::UsableBw bw)
 inline RxCase rx_poly(double ratio)
 {
 	return RxCase{"Poly " + fixed(ratio, 2), RxKind::Polyphase, ratio, 1,
-		anysoap::UsableBw::InFsDiv16, anysoap::UsableOBw::OutNyq85};
+		anysoap::RxThread::UsableHbBw::InFsDiv16, anysoap::UsableOBw::OutNyq85};
 }
 
 inline RxCase rx_poly_i(int ratio)
 {
 	return RxCase{"PolyI " + std::to_string(ratio), RxKind::IntegerPolyphase, static_cast<double>(ratio), 1,
-		anysoap::UsableBw::InFsDiv16, anysoap::UsableOBw::OutNyq85};
+		anysoap::RxThread::UsableHbBw::InFsDiv16, anysoap::UsableOBw::OutNyq85};
 }
 
 inline RxCase rx_auto(double ratio, int hb, anysoap::UsableOBw obw)
 {
 	return RxCase{"Auto " + fixed(ratio, 0) + " 85%NYQ", RxKind::Auto, ratio, hb,
-		anysoap::UsableBw::InFsDiv16, obw};
+		anysoap::RxThread::UsableHbBw::InFsDiv16, obw};
 }
 
 // What a configured RX pipe is expected to be, derived from the case and the ratio the library returned
 struct RxPlan {
-	uint32_t q28 = 0;      // fractional polyphase ratio as returned by the library, 0 = split or no polyphase stage
+	uint32_t q28 = 0;      // fractional polyphase ratio as returned by the library, 0 = no polyphase stage
 	int hb = 1;
 	int poly_i = 1;        // integer polyphase pre-stage ratio
 	bool has_poly_i = false;
@@ -230,8 +230,14 @@ inline RxPlan plan_for(const RxCase& c)
 		// Both the halfband ratio and the polyphase ratio matter for the specs, so the case must match the library
 		REQUIRE(std::fabs(p.ratio - c.ratio) <= 1e-6 * c.ratio);
 		if(c.ratio / c.hb > 15.0) {
-			// Two-stage configurations report 0 from set_decimation
-			REQUIRE_EQ(q28, static_cast<uint32_t>(0));
+			// Two-stage configurations return the fractional polyphase ratio q28
+			const double residual = c.ratio / c.hb;
+			int n = std::min(15, static_cast<int>(std::floor(residual / 1.5)));
+			while(n > 1 && residual / n < 1.5) {
+				n--;
+			}
+			const uint32_t expected = static_cast<uint32_t>(std::llround((residual / n) * kUnitQ28));
+			REQUIRE_EQ(q28, expected);
 		}
 	}
 	return p;

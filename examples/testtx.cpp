@@ -192,7 +192,7 @@ int main(int argc, char *argv[])
 	(void)argc;
 	(void)argv;
 	std::signal(SIGINT, handle_sigint);
-	double fs = 4.0e6;
+	double fs = 8.0e6;
 
 	try {
 		// TestRxHandler does all the work generating transmitted samples while main thread sleeps
@@ -222,10 +222,10 @@ int main(int argc, char *argv[])
 
 		//tx.set_interpolation(2.0/0.288); //default UsableIBw::InNyq85, IBwSpec::Pass02Attn65
 		tx.set_interpolation(fs/0.207e6); //default UsableIBw::InNyq85, IBwSpec::Pass02Attn65
-		//rx.set_decimation_hb(8, anysoap::UsableBw::InFsDiv16); rx.set_decimation_poly(0x14070000);
-		//rx.set_decimation_hb(4, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x28700000);
-		//rx.set_decimation_hb(2, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0x50300000);
-		//rx.set_decimation_hb(1, anysoap::UsableBw::InFsDiv8); rx.set_decimation_poly(0xa0700000);
+		//rx.set_decimation_hb(8, anysoap::RxThread::UsableHbBw::InFsDiv16); rx.set_decimation_poly(0x14070000);
+		//rx.set_decimation_hb(4, anysoap::RxThread::UsableHbBw::InFsDiv8); rx.set_decimation_poly(0x28700000);
+		//rx.set_decimation_hb(2, anysoap::RxThread::UsableHbBw::InFsDiv8); rx.set_decimation_poly(0x50300000);
+		//rx.set_decimation_hb(1, anysoap::RxThread::UsableHbBw::InFsDiv8); rx.set_decimation_poly(0xa0700000);
 		//tx.set_frequency_shift(50000.0/2.0e6);
 
 		tx.start(&sdr, &txCallBack);
