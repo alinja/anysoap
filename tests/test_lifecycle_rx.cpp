@@ -437,3 +437,88 @@ TEST(Lifecycle_Rx_IntegerPolyTune,
 	rx.set_decimation_poly_i(0);
 	CHECK_NO_THROW(rx.tune_decimation(0x21000000));
 }
+
+TEST(Lifecycle_Rx_FailedAutoSetupPreservesConfiguration,
+	"RxThread::set_decimation failure atomicity",
+	"a rejected automatic reconfiguration leaves the previously configured halfband and polyphase "
+	"stages untouched and the fractional stage tunable")
+{
+	const double tone = 0.001;
+	const size_t kCapture = 4096;
+	reset_fake_with_rx_tone(tone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.setup_rx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	const uint32_t poly0_q28 = rx.set_decimation(20.0, anysoap::UsableOBw::OutNyq85);
+
+	set_context("rejected set_decimation calls");
+	CHECK_THROWS_AS(rx.set_decimation(0.5), std::invalid_argument);
+	CHECK_THROWS_AS(rx.set_decimation(4.0, static_cast<anysoap::UsableOBw>(99),
+		anysoap::OBwSpec::Pass02Attn65), std::invalid_argument);
+	CHECK_THROWS_AS(rx.set_decimation(4.0, anysoap::UsableOBw::OutNyq85,
+		static_cast<anysoap::OBwSpec>(99)), std::invalid_argument);
+
+	set_context("previously configured fractional stage is still tunable");
+	CHECK_NO_THROW(rx.tune_decimation(poly0_q28));
+
+	set_context("previously configured decimation by 20 still applies");
+	probe.begin_run(kCapture);
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kCapture, kTimeout));
+	rx.stop();
+
+	const std::vector<int16_t> head = probe.head();
+	REQUIRE_EQ(head.size(), kCapture * 2);
+	CHECK_NEAR(estimate_freq(head.data(), kCapture, kSkipTransient), wrap_freq(tone * 20.0), kFreqTol);
+}
+
+TEST(Lifecycle_Rx_FailedAutoSetupLeavesClearedState,
+	"RxThread::set_decimation failure leaves no partial stage",
+	"a rejected automatic setup on a cleared thread does not leave a polyphase stage behind, so "
+	"tune_decimation still reports that no fractional stage is configured")
+{
+	anysoap::RxThread fresh(kBlock);
+
+	set_context("rejected set_decimation on a fresh thread");
+	CHECK_THROWS_AS(fresh.set_decimation(3601.0), std::invalid_argument);
+	CHECK_THROWS_AS(fresh.tune_decimation(0x10000000), std::runtime_error);
+
+	set_context("configure, clear, then reject another automatic setup");
+	fresh.set_decimation(16.0);
+	fresh.clear_decimation();
+	CHECK_THROWS_AS(fresh.set_decimation(0.5), std::invalid_argument);
+	CHECK_THROWS_AS(fresh.tune_decimation(0x10000000), std::runtime_error);
+}
+
+TEST(Lifecycle_Rx_HbSetterFailurePreservesChain,
+	"RxThread::set_decimation_hb failure atomicity",
+	"a rejected halfband setter leaves the existing halfband chain working rather than clearing it")
+{
+	const double tone = 0.01;
+	const size_t kCapture = 4096;
+	reset_fake_with_rx_tone(tone, kAmp);
+	anysoap::Soapy sdr("driver=fake");
+	sdr.setup_rx();
+	RxProbe probe;
+	anysoap::RxThread rx(kBlock);
+
+	rx.set_decimation_hb(2, anysoap::RxThread::UsableHbBw::InFsDiv16);
+
+	set_context("rejected halfband configurations");
+	CHECK_THROWS_AS(rx.set_decimation_hb(2, static_cast<anysoap::RxThread::UsableHbBw>(99)),
+		std::invalid_argument);
+	CHECK_THROWS_AS(rx.set_decimation_hb(3, anysoap::RxThread::UsableHbBw::InFsDiv16),
+		std::invalid_argument);
+
+	set_context("existing halfband-by-2 chain still applies");
+	probe.begin_run(kCapture);
+	rx.start(&sdr, &probe);
+	REQUIRE(probe.wait_for_samples(kCapture, kTimeout));
+	rx.stop();
+
+	const std::vector<int16_t> head = probe.head();
+	REQUIRE_EQ(head.size(), kCapture * 2);
+	CHECK_NEAR(estimate_freq(head.data(), kCapture, kSkipTransient), wrap_freq(tone * 2.0), kFreqTol);
+}

@@ -82,7 +82,7 @@ public:
 private:
 	void worker_function();
 	void worker_loop();
-	void _set_decimation_poly(uint32_t decimationRatio_q28);
+	bool _configure_decimation(int hb_ratio, UsableHbBw hb_bw, int poly1_ratio, uint32_t poly0_decimation_ratio_q28);
 
 	std::mutex m_mtx;          //protects processing states
 	std::mutex m_mtx_thread;   //protects thread state
@@ -90,6 +90,10 @@ private:
 	std::atomic<bool> m_stop_flag;
 	Soapy* m_soapy;
 	uint32_t m_decimation_ratio_q28;
+	int m_hb_ratio;
+	UsableHbBw m_hb_bw;
+	int m_poly1_ratio;
+	uint32_t m_poly0_q28;
 	int m_hb_decimate_stages;
 	size_t m_read_block_size;
 	int m_read_time_out;
