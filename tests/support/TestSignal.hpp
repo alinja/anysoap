@@ -53,6 +53,16 @@ struct SinadMeasure {
 // just white noise. n must be a power of two and band_edge must be in (0, 0.5).
 SinadMeasure measure_sinad(const int16_t* iq, size_t n, double f, double band_edge, double search_bins = 0.5);
 
+struct SpurMeasure {
+	double dbc;  // amplitude of the strongest spur relative to the fitted tone, in dBc (negative)
+	double freq; // frequency of the spur, cycles/sample
+};
+
+// Strongest spur of the complex tone near f in n samples. The tone is fitted and removed in the time
+// domain, the Hann-windowed residual is zero padded 4x, and the largest FFT bin over the whole +-0.5
+// band is returned. n must be a power of two.
+SpurMeasure measure_worst_spur(const int16_t* iq, size_t n, double f, double search_bins = 0.5);
+
 // 20*log10 of an amplitude ratio
 double to_db(double amplitude_ratio);
 

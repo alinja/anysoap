@@ -86,3 +86,25 @@ TEST(Filter_MeasureSinadSelfTest,
 		CHECK_GE(m.snr_db, 90.0);
 	}
 }
+
+TEST(Filter_MeasureSpurSelfTest,
+	"tests/support/TestSignal measure_worst_spur (the measuring tool itself, no anysoap code)",
+	"strongest-spur level and frequency recover a known second tone at -50, -70 and -90 dBc at "
+	"three frequencies, within 0.5 dB and half an FFT bin")
+{
+	const size_t n = 8192;
+	const double f1 = 0.1234;
+	const double a1 = 28000.0;
+	const double freqs[] = {-0.3171, 0.0771, 0.4321};
+	const double levels_db[] = {-50.0, -70.0, -90.0};
+	for(double f2 : freqs) {
+		for(double db : levels_db) {
+			const double a2 = a1 * std::pow(10.0, db / 20.0);
+			set_context(cat("28000 at ", f1, " plus ", db, " dBc at ", f2, " -> expect spur at ", db, " dBc, f2"));
+			const std::vector<int16_t> iq = two_tone_vector(n, f1, a1, f2, a2);
+			const SpurMeasure m = measure_worst_spur(iq.data(), n, f1);
+			CHECK_NEAR(m.dbc, db, 0.5);
+			CHECK_NEAR(m.freq, wrap_freq(f2), 0.5 / n);
+		}
+	}
+}

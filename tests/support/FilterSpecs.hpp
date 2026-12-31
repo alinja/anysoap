@@ -2,6 +2,7 @@
 #define ANYSOAP_TEST_FILTER_SPECS_HPP
 
 #include <algorithm>
+#include <cstddef>
 
 #include <anysoap/RxThread.hpp>
 
@@ -51,6 +52,27 @@ constexpr double kClipToleranceLsb = 12.0;
 constexpr double kSnrLimitDbHalfband = 90.0;
 constexpr double kSnrLimitDbPoly = 65.0;
 constexpr double kSnrLimitDbAuto = 65.0;
+
+// TX quality: strongest spur anywhere in the output band, in-band SNR over the TX usable band and
+// whole-band SNR over the full output rate. The whole-band limit is below 65 dB because the fixed
+// 70 dB halfband stage images accumulate along a high-ratio chain.
+constexpr double kTxSpurLimitDb = 65.0;
+constexpr double kTxSpurAllowanceDb = 1.0;
+constexpr double kTxInBandSnrLimitDb = 65.0;
+constexpr double kTxWholeBandSnrLimitDb = 62.0;
+constexpr double kTxWholeBandEdge = 0.4999;
+
+// Halfband stage test: the TX halfband chain uses OutFsDiv64_Att70dB. Its usable band is +-Fs_in/64
+// at the input rate. The spur limit is the 70 dB stage design with 1 dB allowance; the whole-band
+// limit is below the 6-stage measured result to allow image accumulation.
+constexpr double kTxHalfbandUsableEdge = 1.0 / 64.0;
+constexpr double kTxHalfbandStageSpurLimitDb = 69.0;
+constexpr double kTxHalfbandStageInBandSnrLimitDb = 90.0;
+constexpr double kTxHalfbandStageWholeBandSnrLimitDb = 64.0;
+
+// Phase bits used by the standalone polyphase stage test. The pipeline test fails when TxThread
+// uses fewer; changing this constant must keep it aligned with the phase-bit target.
+constexpr size_t kTxPolyStagePhaseBits = 11;
 
 // N of UsableHbBw::InFsDivN
 inline int usable_bw_divisor(anysoap::RxThread::UsableHbBw bw)

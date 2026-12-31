@@ -283,6 +283,60 @@ SinadMeasure measure_sinad(const int16_t* iq, size_t n, double f, double band_ed
 	return SinadMeasure{amp_abs, f_refined, noise_rms, snr_db};
 }
 
+SpurMeasure measure_worst_spur(const int16_t* iq, size_t n, double f, double search_bins)
+{
+	if(n == 0 || (n & (n - 1)) != 0) {
+		throw std::invalid_argument("measure_worst_spur: n must be a power of two");
+	}
+	const ToneMeasure coarse = measure_tone(iq, n, f, search_bins);
+	const double total_rms = rms(iq, n);
+	const double f_refined = refine_tone_freq(iq, n, coarse.freq, search_bins, total_rms * total_rms);
+	const std::complex<double> amp = correlate_complex(iq, n, f_refined);
+
+	// Zero pad the Hann-windowed residual 4x so a spur between FFT bins reads within about 0.1 dB.
+	const size_t pad = n * 4;
+	std::vector<std::complex<double>> residual(pad, std::complex<double>(0.0, 0.0));
+	const double c = std::cos(2 * M_PI * f_refined);
+	const double s = std::sin(2 * M_PI * f_refined);
+	double rr = 1.0;
+	double ri = 0.0;
+	double wsum = 0.0;
+	for(size_t i = 0; i < n; i++) {
+		const std::complex<double> z(iq[2 * i], iq[2 * i + 1]);
+		const std::complex<double> predicted(amp.real() * rr - amp.imag() * ri,
+			amp.real() * ri + amp.imag() * rr);
+		const double w = 0.5 - 0.5 * std::cos(2 * M_PI * (i + 0.5) / n);
+		residual[i] = (z - predicted) * w;
+		wsum += w;
+		const double nr = rr * c - ri * s;
+		ri = rr * s + ri * c;
+		rr = nr;
+		if((i & 1023) == 1023) {
+			const double norm = 1.0 / std::sqrt(rr * rr + ri * ri);
+			rr *= norm;
+			ri *= norm;
+		}
+	}
+	fft(residual);
+
+	size_t peak = 0;
+	double peak_mag = 0.0;
+	for(size_t k = 0; k < pad; k++) {
+		const double mag = std::abs(residual[k]);
+		if(mag > peak_mag) {
+			peak_mag = mag;
+			peak = k;
+		}
+	}
+	const double spur_amp = peak_mag / std::max(wsum, 1e-12);
+	const double amp_abs = std::abs(amp);
+	const double dbc = 20.0 * std::log10(std::max(spur_amp, 1e-12) / std::max(amp_abs, 1e-12));
+	const long long signed_bin = peak <= pad / 2 ? static_cast<long long>(peak)
+		: static_cast<long long>(peak) - static_cast<long long>(pad);
+	const double freq = static_cast<double>(signed_bin) / static_cast<double>(pad);
+	return SpurMeasure{dbc, freq};
+}
+
 double to_db(double amplitude_ratio)
 {
 	return 20.0 * std::log10(std::max(amplitude_ratio, 1e-12));

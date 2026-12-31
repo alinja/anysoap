@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "Check.hpp"
@@ -43,7 +44,6 @@ constexpr size_t kFilterBlock = 4096;
 constexpr double kToneAmp = 28000.0;   // -1.2 dBFS: best dynamic range for tiny alias tones, no overshoot
 constexpr size_t kPassbandOut = 8192;  // measured output samples per run
 constexpr size_t kAliasOut = 4096;
-constexpr double kTxImageSeparationBins = 12.0; // keep image spacing well outside the Hann sidelobe floor
 constexpr double kUnitQ28 = 268435456.0;
 
 inline std::string fixed(double v, int prec, bool sign = false)
@@ -444,10 +444,7 @@ inline void rx_alias(const RxCase& c)
 // ---- TX ----
 
 struct TxMeasure {
-	double wanted = 0.0;                 // amplitude of the interpolated tone
-	double worst_image = 0.0;            // largest image amplitude
-	double worst_image_f = 0.0;          // where it was
-	size_t images = 0;
+	double wanted = 0.0; // amplitude of the interpolated tone
 };
 
 // Swallows what the library prints to stdout while it configures, to keep the test output readable
@@ -485,20 +482,11 @@ inline double plan_tx_ratio(double ratio)
 }
 
 
-// Nearest image candidates are spaced by 1/ratio in output frequency. At high ratios that is only
-// a few bins in a fixed-length window, where Hann sidelobes of the wanted tone mask the image. Use
-// more output samples when needed so images are separated by at least kTxImageSeparationBins bins.
-inline size_t tx_image_out(double ratio)
-{
-	return std::max(kPassbandOut, static_cast<size_t>(std::ceil(kTxImageSeparationBins * ratio)));
-}
-
 // Runs a tone at f_in (cycles/sample of the TX input) thru a TX pipe interpolating by ratio and measures the wanted
-// tone and, when with_images is set, every image in the output. The filter transient is in input samples, so its
-// output length scales with the interpolation ratio.
-inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double& actual_ratio)
+// tone. The filter transient is in input samples, so its output length scales with the interpolation ratio.
+inline TxMeasure run_tx_tone(double ratio, double f_in, double& actual_ratio)
 {
-	const size_t n_out = with_images ? tx_image_out(ratio) : kPassbandOut;
+	const size_t n_out = kPassbandOut;
 	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * ratio));
 	const size_t target = skip + n_out + 64;
 	uint32_t q28 = 0;
@@ -515,27 +503,6 @@ inline TxMeasure run_tx_tone(double ratio, double f_in, bool with_images, double
 	const double wanted_f = wrap_freq(f_in / actual_ratio);
 	TxMeasure m;
 	m.wanted = measure_tone(iq, n_out, wanted_f).amp;
-	if(with_images) {
-		// Images of a tone at f_in are at (k + f_in)/ratio, k != 0. Frequencies are modulo 1 in the
-		// sampled output, so wrap them into [-0.5, 0.5]: images above Nyquist fold into the output
-		// band and must be measured there. Only periodic copies landing on the wanted tone are skipped.
-		const int kmax = static_cast<int>(std::ceil(actual_ratio / 2)) + 1;
-		for(int k = -kmax; k <= kmax; k++) {
-			if(k == 0) {
-				continue;
-			}
-			const double f = wrap_freq((k + f_in) / actual_ratio);
-			if(std::fabs(wrap_freq(f - wanted_f)) <= 1e-9) {
-				continue;
-			}
-			const double a = measure_tone(iq, n_out, f).amp;
-			m.images++;
-			if(a > m.worst_image) {
-				m.worst_image = a;
-				m.worst_image_f = f;
-			}
-		}
-	}
 	return m;
 }
 
@@ -551,7 +518,7 @@ inline void tx_passband(double ratio)
 	double actual = 0.0;
 	for(double fr : fractions) {
 		const double f_in = fr * kPolyUsableEdge;
-		const TxMeasure m = run_tx_tone(ratio, f_in, false, actual);
+		const TxMeasure m = run_tx_tone(ratio, f_in, actual);
 		const double gain_db = to_db(m.wanted / kToneAmp);
 		lo = std::min(lo, gain_db);
 		hi = std::max(hi, gain_db);
@@ -567,43 +534,219 @@ inline void tx_passband(double ratio)
 	CHECK_LE(hi, kPassbandLimitDb);
 }
 
-inline void tx_images(double ratio)
+// ---- TX quality: strongest spur, in-band SNR, whole-band SNR ----
+
+// One output capture is shared by all three measurements.
+struct TxCapture {
+	std::vector<int16_t> iq;
+	double ratio = 1.0; // actual interpolation ratio of the capture
+};
+
+// Power-of-two measurement length. At high ratios the usable output band is only a fraction of a
+// bin wide unless the output window grows with the interpolation ratio.
+inline size_t tx_meas_len(double ratio)
+{
+	size_t n = 8192;
+	const double need = 40.0 * ratio;
+	while(static_cast<double>(n) < need) {
+		n <<= 1;
+	}
+	return n;
+}
+
+inline TxCapture run_tx_capture(double ratio, double f_in, double amp, size_t n_out)
 {
 	const double planned = plan_tx_ratio(ratio);
-	set_context(case_line("Interp " + fixed(ratio, 2), "R=" + fixed(planned, 3),
-		"usable +-" + fixed(kPolyUsableEdge, 4)));
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * planned));
+	const size_t target = skip + n_out + 64;
+	uint32_t q28 = 0;
+	TxSource source = TxSource::tone(f_in, amp);
+	TxResult out = run_tx(source, kFilterBlock, [&](anysoap::TxThread& tx) {
+		QuietCout quiet;
+		q28 = tx.set_interpolation(ratio);
+	}, target);
+	const double actual = tx_total_ratio_for(ratio, q28);
+	REQUIRE(out.capture.size() / 2 >= skip + n_out);
+	std::vector<int16_t> iq(out.capture.begin() + 2 * skip, out.capture.begin() + 2 * (skip + n_out));
+	return TxCapture{std::move(iq), actual};
+}
 
-	const double fractions[] = {-1.0, -0.5, -0.12, 0.12, 0.5, 1.0};
-	double worst = 1e9;
-	double worst_in = 0.0;
-	double worst_f = 0.0;
-	size_t images = 0;
-	double actual = 0.0;
-	for(double fr : fractions) {
-		const double f_in = fr * kPolyUsableEdge;
-		const TxMeasure m = run_tx_tone(ratio, f_in, true, actual);
-		const double rejection = to_db(m.wanted / std::max(m.worst_image, 1e-6));
-		images += m.images;
+struct TxQualityLimits {
+	double spur_db;
+	double spur_allowance_db;
+	double inband_snr_db;
+	double whole_snr_db;
+};
+
+constexpr double kTxQualityFractions[] = {-1.0, -0.85, -0.5, -0.12, 0.12, 0.5, 0.85, 1.0};
+
+// Shared measurement loop for the full pipeline and the direct stage tests. capture(f_in, n_out)
+// returns a settled n_out-sample output capture and the actual ratio of that configuration.
+template <typename CaptureFn>
+void tx_quality_tones(const std::string& name, double ratio, double input_edge, const TxQualityLimits& limits,
+	CaptureFn capture)
+{
+	const size_t n_out = tx_meas_len(ratio);
+
+	double worst_spur = 1e9; // rejection below the tone, positive dB
+	double worst_spur_f = 0.0;
+	double worst_spur_in = 0.0;
+	double worst_inband = 1e9;
+	double worst_inband_f = 0.0;
+	double worst_inband_in = 0.0;
+	double worst_whole = 1e9;
+	double worst_whole_f = 0.0;
+	double worst_whole_in = 0.0;
+	double actual = ratio;
+
+	for(double fr : kTxQualityFractions) {
+		const double f_in = fr * input_edge;
+		const TxCapture cap = capture(f_in, n_out);
+		actual = cap.ratio;
+		REQUIRE_EQ(cap.iq.size(), n_out * 2);
+
+		const double f_out = f_in / actual;
+		const double inband_edge = input_edge / actual;
+		const int16_t* iq = cap.iq.data();
+		const SpurMeasure spur = measure_worst_spur(iq, n_out, f_out);
+		const SinadMeasure inband = measure_sinad(iq, n_out, f_out, inband_edge);
+		const SinadMeasure whole = measure_sinad(iq, n_out, f_out, kTxWholeBandEdge);
+		const double rejection = -spur.dbc;
+
 		if(verbose()) {
-			pass(cat("in ", fixed(f_in, 4, true), ": worst of ", m.images, " images ", fixed(rejection, 1),
-				" dB at out ", fixed(m.worst_image_f, 5, true)));
+			pass(cat("in ", fixed(f_in, 5, true), " (out ", fixed(f_out, 6, true), "): spur ",
+				fixed(rejection, 1), " dB at out ", fixed(spur.freq, 5, true), ", in-band SNR ",
+				fixed(inband.snr_db, 1), " dB, whole-band SNR ", fixed(whole.snr_db, 1), " dB"));
 		}
-		if(rejection < worst) {
-			worst = rejection;
-			worst_in = f_in;
-			worst_f = m.worst_image_f;
+		if(rejection < worst_spur) {
+			worst_spur = rejection;
+			worst_spur_f = spur.freq;
+			worst_spur_in = f_in;
 		}
-	}
-	REQUIRE(images > 0);
-	if(verbose()) {
-		pass(cat("worst image rejection at tone ", fixed(worst_in, 4, true), ", out ",
-			fixed(worst_f, 5, true), ", ", images, " image candidates measured"));
+		if(inband.snr_db < worst_inband) {
+			worst_inband = inband.snr_db;
+			worst_inband_f = inband.freq;
+			worst_inband_in = f_in;
+		}
+		if(whole.snr_db < worst_whole) {
+			worst_whole = whole.snr_db;
+			worst_whole_f = whole.freq;
+			worst_whole_in = f_in;
+		}
 	}
 
-	const double margin = worst - kPolyAliasDb;
-	const bool ok = margin >= -kAliasAllowanceDb;
-	note(alias_note(worst, kPolyAliasDb, kAliasAllowanceDb, margin, false, ok));
-	CHECK_GE(worst, kPolyAliasDb - kAliasAllowanceDb);
+	const double required_spur = limits.spur_db - limits.spur_allowance_db;
+	const bool ok = worst_spur >= required_spur && worst_inband >= limits.inband_snr_db
+		&& worst_whole >= limits.whole_snr_db;
+	note(cat("[", name, "] R=", fixed(actual, 3), " spur ", fixed(worst_spur, 1), " dB at in ",
+		fixed(worst_spur_in, 5, true), "/out ", fixed(worst_spur_f, 5, true), ", in-band SNR ",
+		fixed(worst_inband, 1), " dB at in ", fixed(worst_inband_in, 5, true), "/out ",
+		fixed(worst_inband_f, 6, true), ", whole-band SNR ", fixed(worst_whole, 1), " dB at in ",
+		fixed(worst_whole_in, 5, true), "/out ", fixed(worst_whole_f, 6, true), ", limits >= ",
+		fixed(required_spur, 1), "/", fixed(limits.inband_snr_db, 0), "/", fixed(limits.whole_snr_db, 0),
+		"  ", ok ? "ok" : "FAIL"));
+	CHECK_GE(worst_spur, required_spur);
+	CHECK_GE(worst_inband, limits.inband_snr_db);
+	CHECK_GE(worst_whole, limits.whole_snr_db);
+}
+
+inline void tx_spur_snr(double ratio)
+{
+	const double planned = plan_tx_ratio(ratio);
+	const std::string name = "Interp " + fixed(ratio, 2);
+	const TxQualityLimits limits{kTxSpurLimitDb, kTxSpurAllowanceDb, kTxInBandSnrLimitDb, kTxWholeBandSnrLimitDb};
+	set_context(cat(name, " (R=", fixed(planned, 3), ") -> usable +-", fixed(kPolyUsableEdge, 4),
+		", limits spur>=", fixed(limits.spur_db - limits.spur_allowance_db, 1), " dB, in-band SNR>=",
+		fixed(limits.inband_snr_db, 0), " dB, whole-band SNR>=", fixed(limits.whole_snr_db, 0), " dB"));
+	tx_quality_tones(name, planned, kPolyUsableEdge, limits,
+		[ratio](double f_in, size_t n_out) { return run_tx_capture(ratio, f_in, kFullScaleAmp, n_out); });
+}
+
+// ---- TX stage tests ----
+
+constexpr size_t kTxStageBlock = 256;
+
+inline std::vector<int16_t> run_halfband_stage_tone(size_t stages, double f_in, double amp, size_t n_out)
+{
+	const double ratio = std::ldexp(1.0, static_cast<int>(stages));
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * ratio));
+	const size_t needed = skip + n_out;
+	const size_t block_out = kTxStageBlock * (size_t(1) << stages);
+
+	std::vector<anysoap::HalfbandInterpolator> chain(stages);
+	for(anysoap::HalfbandInterpolator& hb : chain) {
+		hb.set_mode(anysoap::HbModeI::OutFsDiv64_Att70dB);
+	}
+
+	std::vector<int16_t> input(kTxStageBlock * 2);
+	std::vector<int16_t> cur;
+	std::vector<int16_t> next;
+	std::vector<int16_t> all;
+	all.reserve((needed + block_out) * 2);
+	double phase = 0.0;
+	while(all.size() / 2 < needed) {
+		make_tone(input.data(), kTxStageBlock, f_in, amp, phase);
+		cur = input;
+		for(anysoap::HalfbandInterpolator& hb : chain) {
+			next.resize(cur.size() * 2);
+			const size_t got = hb.process_block(cur.data(), cur.size() / 2, next.data());
+			next.resize(got * 2);
+			cur.swap(next);
+		}
+		all.insert(all.end(), cur.begin(), cur.end());
+	}
+	return std::vector<int16_t>(all.begin() + 2 * skip, all.begin() + 2 * (skip + n_out));
+}
+
+inline void tx_halfband_stage(size_t stages)
+{
+	const double ratio = std::ldexp(1.0, static_cast<int>(stages));
+	const std::string name = "HB " + std::to_string(stages) + " stages";
+	const TxQualityLimits limits{kTxHalfbandStageSpurLimitDb, 0.0,
+		kTxHalfbandStageInBandSnrLimitDb, kTxHalfbandStageWholeBandSnrLimitDb};
+	set_context(cat(name, " (R=", fixed(ratio, 0), ") -> usable +-", fixed(kTxHalfbandUsableEdge, 6),
+		", limits spur>=", fixed(limits.spur_db, 0), " dB, in-band SNR>=", fixed(limits.inband_snr_db, 0),
+		" dB, whole-band SNR>=", fixed(limits.whole_snr_db, 0), " dB"));
+	tx_quality_tones(name, ratio, kTxHalfbandUsableEdge, limits,
+		[stages, ratio](double f_in, size_t n_out) {
+			return TxCapture{run_halfband_stage_tone(stages, f_in, kFullScaleAmp, n_out), ratio};
+		});
+}
+
+inline std::vector<int16_t> run_poly_stage_tone(uint32_t q28, double f_in, double amp, size_t n_out)
+{
+	anysoap::PolyInterpolator poly(q28, kTxPolyStagePhaseBits);
+	const double ratio = kUnitQ28 / q28;
+	const size_t skip = kSkipTransient + static_cast<size_t>(std::ceil(32.0 * ratio));
+	const size_t needed = skip + n_out;
+
+	std::vector<int16_t> input(kTxStageBlock * 2);
+	std::vector<int16_t> out_buf;
+	std::vector<int16_t> all;
+	double phase = 0.0;
+	while(all.size() / 2 < needed) {
+		make_tone(input.data(), kTxStageBlock, f_in, amp, phase);
+		const size_t cap = poly.max_output_samples(kTxStageBlock, q28);
+		out_buf.resize(cap * 2);
+		const size_t got = poly.process_block(input.data(), kTxStageBlock, out_buf.data());
+		all.insert(all.end(), out_buf.begin(), out_buf.begin() + got * 2);
+	}
+	return std::vector<int16_t>(all.begin() + 2 * skip, all.begin() + 2 * (skip + n_out));
+}
+
+inline void tx_poly_stage(double ratio)
+{
+	const uint32_t q28 = static_cast<uint32_t>(kUnitQ28 / ratio);
+	const double actual = kUnitQ28 / q28;
+	const std::string name = "Poly " + fixed(ratio, 2) + " " + std::to_string(kTxPolyStagePhaseBits) + " bits";
+	const TxQualityLimits limits{kTxSpurLimitDb, kTxSpurAllowanceDb, kTxInBandSnrLimitDb, kTxWholeBandSnrLimitDb};
+	set_context(cat(name, " (R=", fixed(actual, 3), ") -> usable +-", fixed(kPolyUsableEdge, 4),
+		", limits spur>=", fixed(limits.spur_db - limits.spur_allowance_db, 1), " dB, in-band SNR>=",
+		fixed(limits.inband_snr_db, 0), " dB, whole-band SNR>=", fixed(limits.whole_snr_db, 0), " dB"));
+	tx_quality_tones(name, actual, kPolyUsableEdge, limits,
+		[q28, actual](double f_in, size_t n_out) {
+			return TxCapture{run_poly_stage_tone(q28, f_in, kFullScaleAmp, n_out), actual};
+		});
 }
 
 // ---- clipping ----

@@ -16,7 +16,8 @@ add_executable(anysoap_tests
 	test_filter_rx_clipping.cpp
 	test_filter_rx_snr.cpp
 	test_filter_tx_passband.cpp
-	test_filter_tx_stopband.cpp
+	test_filter_tx_quality.cpp
+	test_filter_tx_stages.cpp
 	test_filter_tx_clipping.cpp
 )
 
@@ -50,6 +51,7 @@ add_test(NAME anysoap_lifecycle COMMAND anysoap_tests "Lifecycle_*")
 add_test(NAME anysoap_usage COMMAND anysoap_tests "Usage_*")
 add_test(NAME anysoap_filter_measure COMMAND anysoap_tests --timeout 120 "Filter_MeasureToneSelfTest")
 add_test(NAME anysoap_filter_measure_sinad COMMAND anysoap_tests --timeout 120 "Filter_MeasureSinadSelfTest")
+add_test(NAME anysoap_filter_measure_spur COMMAND anysoap_tests --timeout 120 "Filter_MeasureSpurSelfTest")
 # Filter sweeps run many tones per configuration, so each gets a longer per-test limit
 add_test(NAME anysoap_filter_rx_passband COMMAND anysoap_tests --timeout 120 "Filter_Rx_Passband_*")
 add_test(NAME anysoap_filter_rx_stopband_lower COMMAND anysoap_tests --timeout 120 "Filter_Rx_AliasRejection_Halfband" "Filter_Rx_AliasRejection_Polyphase" "Filter_Rx_AliasRejection_Auto")
@@ -57,7 +59,8 @@ add_test(NAME anysoap_filter_rx_stopband_integer COMMAND anysoap_tests --timeout
 add_test(NAME anysoap_filter_rx_clipping COMMAND anysoap_tests --timeout 120 "Filter_Rx_Clipping_*")
 add_test(NAME anysoap_filter_rx_snr COMMAND anysoap_tests --timeout 120 "Filter_Rx_Snr_*")
 add_test(NAME anysoap_filter_tx_passband COMMAND anysoap_tests --timeout 120 "Filter_Tx_Passband")
-add_test(NAME anysoap_filter_tx_stopband COMMAND anysoap_tests --timeout 300 "Filter_Tx_ImageRejection")
+add_test(NAME anysoap_filter_tx_quality COMMAND anysoap_tests --timeout 300 "Filter_Tx_Quality")
+add_test(NAME anysoap_filter_tx_stages COMMAND anysoap_tests --timeout 300 "Filter_Tx_HalfbandStage" "Filter_Tx_PolyStage")
 add_test(NAME anysoap_filter_tx_clipping COMMAND anysoap_tests --timeout 120 "Filter_Tx_Clipping")
 # Smoke only: verifies the portable benchmark builds and runs, without asserting speed.
 add_test(NAME anysoap_bench_filters_poly_dec_smoke
@@ -69,8 +72,8 @@ add_test(NAME anysoap_bench_filters_poly_interp_smoke
 add_test(NAME anysoap_bench_filters_hb_interp_smoke
 	COMMAND anysoap_bench_filters --filter hb-interp --hb-mode OutFsDiv64_Att70dB --block 256 --target-ms 5 --trials 1)
 set_tests_properties(anysoap_rx anysoap_tx anysoap_lifecycle anysoap_usage anysoap_filter_measure
-	anysoap_filter_measure_sinad anysoap_bench_filters_poly_dec_smoke anysoap_bench_filters_hb_dec_smoke
+	anysoap_filter_measure_sinad anysoap_filter_measure_spur anysoap_bench_filters_poly_dec_smoke anysoap_bench_filters_hb_dec_smoke
 	anysoap_bench_filters_poly_interp_smoke anysoap_bench_filters_hb_interp_smoke PROPERTIES TIMEOUT 120)
 set_tests_properties(anysoap_filter_rx_passband anysoap_filter_rx_stopband_lower anysoap_filter_rx_stopband_integer anysoap_filter_rx_clipping
-	anysoap_filter_rx_snr anysoap_filter_tx_passband anysoap_filter_tx_stopband anysoap_filter_tx_clipping
+	anysoap_filter_rx_snr anysoap_filter_tx_passband anysoap_filter_tx_quality anysoap_filter_tx_stages anysoap_filter_tx_clipping
 	PROPERTIES TIMEOUT 600)

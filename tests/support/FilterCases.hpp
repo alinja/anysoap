@@ -90,7 +90,22 @@ inline std::vector<RxCase> high_ratio_cases()
 
 inline std::vector<double> tx_filter_ratios()
 {
-	return {1.17, 2.0, 3.78, 5.01, 5.72, 7.73, 9.71, 15.1, 39.7, 111.7, 381.7, 1781.7};
+	return {1.17, 2.0, 2.5, 3.0, 3.78, 5.01, 5.72, 7.73, 9.71, 15.1, 39.7, 111.7, 381.7, 1781.7};
+}
+
+inline std::vector<double> tx_quality_ratios()
+{
+	std::vector<double> r = tx_filter_ratios();
+	//r.push_back(2.5);
+	//r.push_back(3.0);
+	return r;
+}
+
+// Direct polyphase stage configurations: the pipeline ratios up to 40, where no halfband stage is
+// needed by set_interpolation().
+inline std::vector<double> tx_poly_stage_ratios()
+{
+	return {1.17, 2.0, 2.5, 3.0, 3.78, 5.01, 5.72, 7.73, 9.71, 15.1, 39.7};
 }
 
 }

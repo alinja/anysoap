@@ -137,9 +137,7 @@ bool TxThread::_configure_interpolation(uint32_t poly_dec_q28, size_t hb_stages)
 	// TODO(tx): second polyphase for very large ratios?
 	PolyInterpolator* new_poly = nullptr;
 	if(poly_dec_q28 != kQ28Unit) {
-		int phase_bits = 8;
-		if(poly_dec_q28 < 0x00100000) //ratios > 256 never used with hb filters enabled
-			phase_bits = 10;
+		int phase_bits = 11;
 		new_poly = new PolyInterpolator(poly_dec_q28, phase_bits); //2^8 = 60dB sin at nyquist
 	}
 

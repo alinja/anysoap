@@ -192,7 +192,7 @@ int main(int argc, char *argv[])
 	(void)argc;
 	(void)argv;
 	std::signal(SIGINT, handle_sigint);
-	double fs = 8.0e6;
+	double fs = 2.0e6;
 
 	try {
 		// TestRxHandler does all the work generating transmitted samples while main thread sleeps
