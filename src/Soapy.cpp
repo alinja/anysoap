@@ -4,6 +4,7 @@
 #include <SoapySDR/Device.hpp>
 #include <SoapySDR/Formats.hpp>
 #include <SoapySDR/Constants.h>
+#include <SoapySDR/Errors.hpp>
 
 #include <anysoap/Soapy.hpp>
 
@@ -192,19 +193,6 @@ int Soapy::read_rx_blocking(int16_t* iq, size_t n, int timeout_us, int& flags, l
 	int ret;
 	void *buffs[] = {iq};
 	ret = m_sdr->readStream(m_rxStream, buffs, n, flags, timeNs, timeout_us);
-	if(ret < -1) {
-		if(ret == -4 )
-			std::cerr << "SOAPY_SDR_OVERFLOW" << std::endl;
-		else
-			std::cerr << "Error reading stream: " << ret << std::endl;
-		//throw std::runtime_error("Soapy::read_rx_blocking: error reading stream");
-	} else {
-		if(ret == -1 ) {
-			//std::cout << "Timeout" << std::endl;
-		} else {
-			//std::cout << "Read " << ret << " samples." << std::endl;
-		}
-	}
 
 	test_signal(iq, n); //does nothing unless enabled
 	return ret;
@@ -226,19 +214,6 @@ int Soapy::acq_rx_buffer(int16_t** iq, size_t *handle, int timeout_us, int& flag
 	int ret;
 
 	ret = m_sdr->acquireReadBuffer(m_rxStream, *handle, (const void **)iq, flags, timeNs, timeout_us);
-	if(ret < -1) {
-		if(ret == -4 )
-			std::cerr << "SOAPY_SDR_OVERFLOW" << std::endl;
-		else
-			std::cerr << "Error reading stream: " << ret << std::endl;
-		//throw std::runtime_error("Soapy::acq_rx_buffer: error reading stream");
-	} else {
-		if(ret == -1 ) {
-			//std::cout << "Timeout" << std::endl;
-		} else {
-			//std::cout << "Read " << ret << " samples." << *handle << std::endl;
-		}
-	}
 	return ret;
 }
 
@@ -396,22 +371,11 @@ int Soapy::write_tx_blocking(int16_t* iq, size_t n, int timeout_us, int& flags, 
 			chunkFlags, chunkTimeNs, callTimeout);
 
 		if(ret < 0) {
-			if(ret == SOAPY_SDR_UNDERFLOW)
-				std::cerr << "SOAPY_SDR_UNDERFLOW" << std::endl;
-			else if(ret == SOAPY_SDR_TIMEOUT)
-				std::cerr << "TX Timeout" << std::endl;
-			else
-				std::cerr << "Error writing stream: " << ret << std::endl;
-			if(written > 0) {
-				std::cerr << "TX: " << written << " of " << n
-					<< " samples written before the error" << std::endl;
-			}
 			flags = chunkFlags;
 			return ret;
 		}
 		if(ret == 0) {
 			// No progress and no error: do not spin forever.
-			std::cerr << "TX Timeout" << std::endl;
 			flags = chunkFlags;
 			return SOAPY_SDR_TIMEOUT;
 		}
@@ -458,6 +422,11 @@ void Soapy::close_tx()
 }
 
 
+
+const char* Soapy::error_string(int ret)
+{
+	return SoapySDR::errToStr(ret);
+}
 
 void Soapy::close()
 {

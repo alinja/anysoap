@@ -192,6 +192,11 @@ int main(int argc, char *argv[])
 		}
 	
 		rx.stop();
+		const anysoap::StreamStats stats = rx.stats();
+		std::cout << "RX stats: overflows=" << stats.overflows
+			<< " underflows=" << stats.underflows
+			<< " timeouts=" << stats.timeouts
+			<< " errors=" << stats.errors << std::endl;
 		sdr.close();
 	}
 	catch (const std::exception &ex) {

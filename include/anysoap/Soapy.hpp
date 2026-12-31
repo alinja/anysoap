@@ -9,10 +9,14 @@
 // Wrapper of a SoapySDR device. Device string can be used to configure the device
 //
 //
-// read_rx_blocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1280/2040/4080 depending on latency param 
+// read_rx_blocking() waits for n samples to arrive in Soapy device's buffer or less when timeout. Data appears in 128Ksample chunks with rtlsdr and hackrf. Limesdr = 1280/2040/4080 depending on latency param
 //
 // Reading, writing and buffer access throw std::runtime_error when the device is not open or the stream is not set up
 // (or was closed), instead of touching a missing device.
+//
+// read_rx_blocking(), acq_rx_buffer() and write_tx_blocking() return the sample count on success,
+// otherwise a negative SoapySDR error code (SOAPY_SDR_TIMEOUT, SOAPY_SDR_OVERFLOW, ...).
+// These functions never print; error_string() formats a code for display.
 //
 
 namespace anysoap {
@@ -96,6 +100,9 @@ public:
 
 	bool is_rx_active() const { return m_rx_active.load(); }
 	bool is_tx_active() const { return m_tx_active.load(); }
+
+	// Text for a SoapySDR error code (SoapySDR::errToStr), or "UNKNOWN" if unrecognized.
+	static const char* error_string(int ret);
 
 private:
 	// Throw std::runtime_error unless the device is open and the stream is set up. Caller holds the stream mutex.

@@ -1,6 +1,7 @@
 #include <iostream>
 #include <chrono>
 #include <cmath>
+#include <SoapySDR/Constants.h>
 #include <anysoap/TxThread.hpp>
 #include "utils.hpp"
 
@@ -50,6 +51,15 @@ int select_interpolation_hb_ratio(double ratio, UsableIBw ibw, IBwSpec spec)
 	return hb_ratio;
 }
 
+}
+
+void TxCallbackIf::anysoap_tx_error(int code, const char* what)
+{
+	if(code == 0) {
+		std::cerr << "anysoap TX worker stopped: " << (what ? what : "") << std::endl;
+	} else {
+		std::cerr << "anysoap TX error " << code << ": " << (what ? what : "") << std::endl;
+	}
 }
 
 TxThread::TxThread(size_t block_size) : 
@@ -244,10 +254,56 @@ void TxThread::start(Soapy *soapy, TxCallbackIf* cb)
 	if(m_soapy) {
 		throw std::runtime_error("TxThread::start: already started");
 	}
+
+	// Save state so a failed thread creation after activation can be undone completely.
+	const bool old_stop_flag = m_stop_flag.load();
+	const uint64_t old_overflows = m_overflows.load(std::memory_order_relaxed);
+	const uint64_t old_underflows = m_underflows.load(std::memory_order_relaxed);
+	const uint64_t old_timeouts = m_timeouts.load(std::memory_order_relaxed);
+	const uint64_t old_errors = m_errors.load(std::memory_order_relaxed);
+	std::string old_last_error;
+	{
+		std::lock_guard<std::mutex> error_lock(m_mtx_error);
+		old_last_error = m_last_error;
+	}
+
+	// Activation can throw runtime_error; nothing in the thread state has changed yet.
+	soapy->start_tx();
+
 	m_stop_flag = false; // stop() leaves it set, so a restart needs it cleared
 	m_soapy = soapy;
 	m_cb = cb;
-	m_worker = std::thread(&TxThread::worker_function, this);
+	m_overflows.store(0, std::memory_order_relaxed);
+	m_underflows.store(0, std::memory_order_relaxed);
+	m_timeouts.store(0, std::memory_order_relaxed);
+	m_errors.store(0, std::memory_order_relaxed);
+	{
+		std::lock_guard<std::mutex> error_lock(m_mtx_error);
+		m_last_error.clear();
+	}
+	m_running = true;
+	try {
+		m_worker = std::thread(&TxThread::worker_function, this);
+	} catch (...) {
+		// Activation succeeded but the thread could not be created: undo everything.
+		m_running = false;
+		m_soapy = 0;
+		m_cb = 0;
+		m_stop_flag = old_stop_flag;
+		m_overflows.store(old_overflows, std::memory_order_relaxed);
+		m_underflows.store(old_underflows, std::memory_order_relaxed);
+		m_timeouts.store(old_timeouts, std::memory_order_relaxed);
+		m_errors.store(old_errors, std::memory_order_relaxed);
+		{
+			std::lock_guard<std::mutex> error_lock(m_mtx_error);
+			m_last_error.swap(old_last_error);
+		}
+		try {
+			soapy->stop_tx();
+		} catch (...) {
+		}
+		throw;
+	}
 
 	pthread_t handle = m_worker.native_handle();
 	const char* threadName = "anysoap_tx";
@@ -256,15 +312,60 @@ void TxThread::start(Soapy *soapy, TxCallbackIf* cb)
 
 void TxThread::stop()
 {
-	{
-		std::unique_lock<std::mutex> lock(m_mtx_thread);
-		m_stop_flag = true;
+	std::unique_lock<std::mutex> lock(m_mtx_thread);
+	m_stop_flag = true;
 
-		if(m_worker.joinable()) {
-			m_worker.join();
-			m_soapy = 0;
-			m_cb = 0;
-		}
+	if(m_worker.joinable()) {
+		m_worker.join();
+		m_soapy = 0;
+		m_cb = 0;
+	}
+	m_running = false;
+}
+
+StreamStats TxThread::stats() const
+{
+	return StreamStats{
+		m_overflows.load(std::memory_order_relaxed),
+		m_underflows.load(std::memory_order_relaxed),
+		m_timeouts.load(std::memory_order_relaxed),
+		m_errors.load(std::memory_order_relaxed),
+	};
+}
+
+bool TxThread::running() const
+{
+	return m_running.load();
+}
+
+std::string TxThread::last_error() const
+{
+	std::lock_guard<std::mutex> lock(m_mtx_error);
+	return m_last_error;
+}
+
+void TxThread::report_error(int code)
+{
+	switch(code) {
+	case SOAPY_SDR_TIMEOUT:
+		m_timeouts.fetch_add(1, std::memory_order_relaxed);
+		break;
+	case SOAPY_SDR_OVERFLOW:
+		m_overflows.fetch_add(1, std::memory_order_relaxed);
+		break;
+	case SOAPY_SDR_UNDERFLOW:
+		m_underflows.fetch_add(1, std::memory_order_relaxed);
+		break;
+	default:
+		m_errors.fetch_add(1, std::memory_order_relaxed);
+		break;
+	}
+
+	const char* what = Soapy::error_string(code);
+	try {
+		m_cb->anysoap_tx_error(code, what);
+	} catch (...) {
+		// A user callback must never escape the worker thread.
 	}
 }
 
@@ -291,22 +392,46 @@ void TxThread::clear_interpolation()
 }
 
 // Entry point of the worker thread. An exception must never leave a thread (it would terminate the
-// process), so failures such as a stream that was not set up, a refused activation or a device closed
-// under the running thread end the worker here. They are reported on stderr, and stop() still joins.
+// process), so failures such as a device closed under the running thread end the worker here.
+// The failure is reported through the callback, running()/last_error() and stop() still joins.
 void TxThread::worker_function()
 {
+	std::string error;
+	bool failed = false;
 	try {
 		worker_loop();
 	}
 	catch (const std::exception& ex) {
-		std::cerr << "TxThread: worker stopped: " << ex.what() << std::endl;
+		failed = true;
+		error = ex.what();
 	}
 	catch (...) {
-		std::cerr << "TxThread: worker stopped: unknown error" << std::endl;
+		failed = true;
+		error = "unknown error";
 	}
 
-	// Leave the stream inactive when the loop ended by an error. Harmless when it already was stopped.
-	m_soapy->stop_tx();
+	if(failed) {
+		{
+			std::lock_guard<std::mutex> lock(m_mtx_error);
+			m_last_error = error;
+		}
+		m_running = false;
+		try {
+			m_cb->anysoap_tx_error(0, error.c_str());
+		} catch (...) {
+			// A user callback must never escape the worker thread.
+		}
+	}
+
+	// Leave the stream inactive. Harmless when it already was stopped.
+	m_running = false;
+	try {
+		if(m_soapy) {
+			m_soapy->stop_tx();
+		}
+	} catch (...) {
+		// Cleanup must never terminate the process or replace the original worker error.
+	}
 }
 
 void TxThread::worker_loop()
@@ -318,8 +443,6 @@ void TxThread::worker_loop()
 	uint32_t m_decimation_ratio_q28_orig;
 	uint32_t m_poly_dec_q28_orig;
 
-	m_soapy->start_tx();
-	
 	while(!m_stop_flag) {
 		{
 			// TODO(tx): size/allocation approach
@@ -362,7 +485,11 @@ void TxThread::worker_loop()
 		lock.unlock();
 		
 		int ret = m_soapy->write_tx_blocking(bufs[buf_idx], buf_len, m_read_time_out, flags, timeNs);
-		if(ret < 0 || static_cast<size_t>(ret) != buf_len) {
+		if(ret < 0) {
+			report_error(ret);
+		} else if(static_cast<size_t>(ret) != buf_len) {
+			// write_tx_blocking() returns n on success; treat an unexpected sample count as a stream error.
+			report_error(SOAPY_SDR_STREAM_ERROR);
 		}
 	}
 }

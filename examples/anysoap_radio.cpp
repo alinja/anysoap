@@ -188,8 +188,8 @@ int main(int argc, char *argv[])
 		// FM radio decoding to audio rate (as an example callback consuming the received samples)
 		//
 		gFmDemod = new FmDemodulator(75000.0/fs_demod);
-		gFmDecoder = new FmRadioMpxDecoder();
 		gDecim = new anysoap::PolyDecimator(0x60000000, 1);
+		gFmDecoder = new FmRadioMpxDecoder();
 		TestRxHandler rxCallBack = TestRxHandler();
 
 		// Audio output
@@ -227,7 +227,7 @@ int main(int argc, char *argv[])
 
 		// Start audio output thread after a delay, assuming callback has pushed already
 		// enough audio samples to the buffer
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		std::this_thread::sleep_for(std::chrono::milliseconds(200));
 		if(!gAlsa->start()) {
 			throw std::runtime_error("Alsa start failed");
 			return 1;
@@ -239,6 +239,11 @@ int main(int argc, char *argv[])
 		}
 	
 		rx.stop();
+		const anysoap::StreamStats stats = rx.stats();
+		std::cout << "RX stats: overflows=" << stats.overflows
+			<< " underflows=" << stats.underflows
+			<< " timeouts=" << stats.timeouts
+			<< " errors=" << stats.errors << std::endl;
 		sdr.close();
 	}
 	catch (const std::exception &ex) {

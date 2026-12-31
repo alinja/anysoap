@@ -54,26 +54,32 @@ TEST(Lifecycle_Rx_StartNullArguments,
 
 TEST(Lifecycle_Rx_StartWithoutSetup,
 	"RxThread::start -> Soapy::start_rx when there is no usable stream",
-	"starting without setup_rx(), or on a closed device, must not terminate the process: start() may "
-	"throw (accepted), otherwise the worker ends without delivering data and stop() still joins")
+	"starting without setup_rx(), or on a closed device, throws std::runtime_error, leaves the "
+	"thread stopped, and start() works once a stream is set up")
 {
 	FakeSdrState& fake = fake_state();
 
-	set_context("device open, setup_rx() never called");
+	set_context("device open, setup_rx() never called -> start() throws");
 	{
 		reset_fake_with_rx_tone(kTone, kAmp);
 		anysoap::Soapy sdr("driver=fake");
 		RxProbe probe;
 		anysoap::RxThread rx(kBlock);
 
-		attempt("start without setup_rx", [&] { rx.start(&sdr, &probe); });
-		settle();
+		CHECK_THROWS_AS(rx.start(&sdr, &probe), std::runtime_error);
+		CHECK(!rx.running());
 		CHECK_EQ(probe.callbacks(), static_cast<size_t>(0));
 		CHECK_EQ(fake.rx_activations.load(), 0);
+		CHECK(!sdr.is_rx_active());
+
+		set_context("after setup_rx(), start() streams");
+		sdr.setup_rx();
+		rx.start(&sdr, &probe);
+		CHECK(probe.wait_for_samples(kBlock * 2, kTimeout));
 		rx.stop();
 	}
 
-	set_context("stream set up, then device closed with close()");
+	set_context("stream set up, then device closed with close() -> start() throws");
 	{
 		reset_fake_with_rx_tone(kTone, kAmp);
 		anysoap::Soapy sdr("driver=fake");
@@ -82,8 +88,8 @@ TEST(Lifecycle_Rx_StartWithoutSetup,
 		RxProbe probe;
 		anysoap::RxThread rx(kBlock);
 
-		attempt("start on a closed device", [&] { rx.start(&sdr, &probe); });
-		settle();
+		CHECK_THROWS_AS(rx.start(&sdr, &probe), std::runtime_error);
+		CHECK(!rx.running());
 		CHECK_EQ(probe.callbacks(), static_cast<size_t>(0));
 		CHECK_EQ(fake.rx_activations.load(), 0);
 		rx.stop();
@@ -92,8 +98,8 @@ TEST(Lifecycle_Rx_StartWithoutSetup,
 
 TEST(Lifecycle_Rx_StartActivateFails,
 	"RxThread::start -> Soapy::start_rx when the device refuses to activate the stream",
-	"a failing activateStream() must not terminate the process: start() may throw (accepted), "
-	"otherwise no data arrives and stop() joins; once the device recovers a new start() streams")
+	"a failing activateStream() makes start() throw std::runtime_error and leaves the thread "
+	"stopped; once the device recovers a new start() streams")
 {
 	FakeSdrState& fake = fake_state();
 	reset_fake_with_rx_tone(kTone, kAmp);
@@ -103,9 +109,9 @@ TEST(Lifecycle_Rx_StartActivateFails,
 	RxProbe probe;
 	anysoap::RxThread rx(kBlock);
 
-	set_context("activateStream() fails");
-	attempt("start with failing activateStream", [&] { rx.start(&sdr, &probe); });
-	settle();
+	set_context("activateStream() fails -> start() throws");
+	CHECK_THROWS_AS(rx.start(&sdr, &probe), std::runtime_error);
+	CHECK(!rx.running());
 	CHECK_EQ(probe.callbacks(), static_cast<size_t>(0));
 	CHECK(!sdr.is_rx_active());
 	CHECK_EQ(fake.rx_activations.load(), 0);
@@ -143,9 +149,12 @@ TEST(Lifecycle_Rx_CloseDeviceWhileRunning,
 	settle();
 	CHECK_EQ(probe.callbacks(), after_close); // the stream is gone, nothing more is delivered
 	CHECK(fake.rx_closed.load());
+	CHECK(!rx.running());
+	CHECK(!rx.last_error().empty());
 
 	set_context("stop() after the device was closed");
 	rx.stop();
+	CHECK(!rx.last_error().empty());
 }
 
 TEST(Lifecycle_Rx_Restart,

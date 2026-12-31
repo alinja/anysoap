@@ -87,8 +87,11 @@ in separate threads and their timing is driven by the sample rate from the devic
 | Method | Description |
 | --- | --- |
 | `RxThread(size_t block_size = 1024*16)` | Construct an RX processing thread with the given input block size. |
-| `start(Soapy* soapy, RxCallbackIf* cb)` | Start the RX worker thread and receiving samples to the callback. |
+| `start(Soapy* soapy, RxCallbackIf* cb)` | Start the RX worker thread and stream samples to the callback. Throws if the stream is not set up or cannot be activated. |
 | `stop()` | Stop the worker thread and wait for it to finish. Configuration is retained and the thread can be restarted. |
+| `stats()` | Return `StreamStats` counters (overflows, underflows, timeouts, errors) since the last successful `start()`. |
+| `running()` | Return whether the worker is running; false after the worker exits or `stop()`. |
+| `last_error()` | Return the exception text that ended the worker, empty if none; retained after `stop()`. |
 | `set_decimation(double ratio, UsableOBw obw = OutNyq85, OBwSpec spec = Pass02Attn65)` | Configure decimation pipeline automatically for the total ratio and spec. Returns the fractional polyphase ratio in q28 for fine-tuning use. |
 | `set_decimation_hb(int ratio, UsableHbBw bw)` | Configure the halfband chain directly for ratio 1, 2, 4, 8, or 16 and the specified usable bandwidth. |
 | `set_decimation_poly_i(int ratio)` | Configure the integer pre-decimation stage (2..15); 0 or 1 disables it. |
@@ -106,6 +109,7 @@ must remain alive until the thread has been stopped.
 | Method | Description |
 | --- | --- |
 | `anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs)` | Called from the RX thread with `n` interleaved I/Q samples. `flags` and `timeNs` are the SoapySDR flags and timestamp of the first input sample in the block; `timeNs` is valid when `SOAPY_SDR_HAS_TIME` is set. |
+| `anysoap_rx_error(int code, const char* what)` | Called from the RX thread on read errors and worker exit (`code == 0`, `what` is the exception text). The default prints one line to stderr, except for RX timeout `-1`; override it to handle errors or silence it. |
 
 ### `anysoap::TxThread`
 
@@ -114,8 +118,11 @@ TX thread is wip. Expect api to change.
 | Method | Description |
 | --- | --- |
 | `TxThread(size_t block_size = 1024*16)` | Construct a TX processing thread with the given max output block size. |
-| `start(Soapy* soapy, TxCallbackIf* cb)` | Start the TX worker thread. The callbacks feed transmit samples to the thread.  |
+| `start(Soapy* soapy, TxCallbackIf* cb)` | Start the TX worker thread. Throws if the stream is not set up or cannot be activated. |
 | `stop()` | Stop the worker and wait for it to finish. Configuration is retained and the thread can be restarted. |
+| `stats()` | Return `StreamStats` counters (overflows, underflows, timeouts, errors) since the last successful `start()`. |
+| `running()` | Return whether the worker is running; false after the worker exits or `stop()`. |
+| `last_error()` | Return the exception text that ended the worker, empty if none; retained after `stop()`. |
 | `set_interpolation(double ratio, UsableIBw ibw = InNyq85, IBwSpec spec = Pass02Attn65)` | Configure interpolation pipeline automatically for the total ratio and spec. Returns the fractional polyphase ratio in q28 for fine-tuning use. |
 | `set_interpolation_hb(int hb_ratio)` | Configure the halfband interpolation chain directly as a power-of-two factor; 1 disables it. |
 | `set_interpolation_poly(uint32_t ratio_q28)` | Configure the polyphase interpolation stage directly; 0 or 1x (`0x10000000`) disables it. |
@@ -131,6 +138,29 @@ must remain alive until the thread has been stopped.
 | Method | Description |
 | --- | --- |
 | `anysoap_tx_callback(int16_t* iq, size_t n, int& flags, long long& timeNs)` | Called from the TX thread to fill up to `n` interleaved I/Q samples at the callback rate. Returns the number of samples filled; `flags` and `timeNs` are passed to the following write and may set `SOAPY_SDR_HAS_TIME` with a valid timestamp. |
+| `anysoap_tx_error(int code, const char* what)` | Called from the TX thread on write errors and worker exit (`code == 0`, `what` is the exception text). The default prints one line to stderr; override it to handle errors or silence it. |
+
+## Errors
+
+Stream errors are reported through the callback's error method and counted in `stats()`. The code is the
+SoapySDR return code (`SOAPY_SDR_OVERFLOW`, `SOAPY_SDR_UNDERFLOW`, ...); code `0` means the worker stopped
+because of an exception, with the exception text in `what`. The error callback runs on the worker thread:
+keep it short, do not block and do not call `stop()`.
+
+Without an override the callback prints one line per event to stderr, except RX timeout `-1` which is quiet
+because it is normal on a quiet device. Override the method to change this, or give it an empty body to
+silence it. `running()` becomes false when the worker ends or `stop()` is called, and `last_error()` keeps
+the exception text after a worker failure. `stats()` reports counts since the last successful `start()`.
+
+```cpp
+struct RxHandler : anysoap::RxCallbackIf {
+	void anysoap_rx_callback(int16_t*, size_t, int, long long) override {}
+	void anysoap_rx_error(int code, const char* what) override {
+		if (code == SOAPY_SDR_OVERFLOW) ++lost_blocks;
+		else std::cerr << "RX error " << code << ": " << what << "\n";
+	}
+};
+```
 
 ## Tests
 

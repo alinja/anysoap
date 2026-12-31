@@ -8,6 +8,7 @@
 #include <anysoap/IqModulator.hpp>
 #include <anysoap/PolyDecimator.hpp>
 #include <anysoap/PolyInterpolator.hpp>
+#include <anysoap/StreamStats.hpp>
 #include <anysoap/RxThread.hpp>
 #include <anysoap/TxThread.hpp>
 

@@ -54,26 +54,32 @@ TEST(Lifecycle_Tx_StartNullArguments,
 
 TEST(Lifecycle_Tx_StartWithoutSetup,
 	"TxThread::start -> Soapy::start_tx when there is no usable stream",
-	"starting without setup_tx(), or on a closed device, must not terminate the process: start() may "
-	"throw (accepted), otherwise the worker ends without calling the callback and stop() still joins")
+	"starting without setup_tx(), or on a closed device, throws std::runtime_error, leaves the "
+	"thread stopped, and start() works once a stream is set up")
 {
 	FakeSdrState& fake = fake_state();
 
-	set_context("device open, setup_tx() never called");
+	set_context("device open, setup_tx() never called -> start() throws");
 	{
 		reset_fake_for_free_tx();
 		anysoap::Soapy sdr("driver=fake");
 		TxProbe probe(kTone, kAmp);
 		anysoap::TxThread tx(kBlock);
 
-		attempt("start without setup_tx", [&] { tx.start(&sdr, &probe); });
-		settle();
+		CHECK_THROWS_AS(tx.start(&sdr, &probe), std::runtime_error);
+		CHECK(!tx.running());
 		CHECK_EQ(probe.calls(), static_cast<size_t>(0));
 		CHECK_EQ(fake.tx_activations.load(), 0);
+		CHECK(!sdr.is_tx_active());
+
+		set_context("after setup_tx(), start() streams");
+		sdr.setup_tx();
+		tx.start(&sdr, &probe);
+		CHECK(probe.wait_for_samples(kBlock * 2, kTimeout));
 		tx.stop();
 	}
 
-	set_context("stream set up, then device closed with close()");
+	set_context("stream set up, then device closed with close() -> start() throws");
 	{
 		reset_fake_for_free_tx();
 		anysoap::Soapy sdr("driver=fake");
@@ -82,8 +88,8 @@ TEST(Lifecycle_Tx_StartWithoutSetup,
 		TxProbe probe(kTone, kAmp);
 		anysoap::TxThread tx(kBlock);
 
-		attempt("start on a closed device", [&] { tx.start(&sdr, &probe); });
-		settle();
+		CHECK_THROWS_AS(tx.start(&sdr, &probe), std::runtime_error);
+		CHECK(!tx.running());
 		CHECK_EQ(probe.calls(), static_cast<size_t>(0));
 		CHECK_EQ(fake.tx_activations.load(), 0);
 		tx.stop();
@@ -92,8 +98,8 @@ TEST(Lifecycle_Tx_StartWithoutSetup,
 
 TEST(Lifecycle_Tx_StartActivateFails,
 	"TxThread::start -> Soapy::start_tx when the device refuses to activate the stream",
-	"a failing activateStream() must not terminate the process: start() may throw (accepted), "
-	"otherwise the callback is never called and stop() joins; once the device recovers a new start() streams")
+	"a failing activateStream() makes start() throw std::runtime_error and leaves the thread "
+	"stopped; once the device recovers a new start() streams")
 {
 	FakeSdrState& fake = fake_state();
 	reset_fake_for_free_tx();
@@ -103,9 +109,9 @@ TEST(Lifecycle_Tx_StartActivateFails,
 	TxProbe probe(kTone, kAmp);
 	anysoap::TxThread tx(kBlock);
 
-	set_context("activateStream() fails");
-	attempt("start with failing activateStream", [&] { tx.start(&sdr, &probe); });
-	settle();
+	set_context("activateStream() fails -> start() throws");
+	CHECK_THROWS_AS(tx.start(&sdr, &probe), std::runtime_error);
+	CHECK(!tx.running());
 	CHECK_EQ(probe.calls(), static_cast<size_t>(0));
 	CHECK(!sdr.is_tx_active());
 	CHECK_EQ(fake.tx_activations.load(), 0);
@@ -143,9 +149,12 @@ TEST(Lifecycle_Tx_CloseDeviceWhileRunning,
 	settle();
 	CHECK_EQ(probe.calls(), after_close); // the stream is gone, the worker has ended
 	CHECK(fake.tx_closed.load());
+	CHECK(!tx.running());
+	CHECK(!tx.last_error().empty());
 
 	set_context("stop() after the device was closed");
 	tx.stop();
+	CHECK(!tx.last_error().empty());
 }
 
 TEST(Lifecycle_Tx_Restart,
@@ -299,7 +308,12 @@ TEST(Lifecycle_Tx_RestartWithoutReconfigure,
 	REQUIRE(fake.wait_for_tx_samples(kBlock * 2, kTimeout));
 	settle();
 	// x2 interpolation: the device total is about twice the callback total (one buffer may be in flight)
-	CHECK(fake.tx_total * 2 >= probe.samples() * 3);
+	size_t tx_total = 0;
+	{
+		std::lock_guard<std::mutex> lock(fake.mtx);
+		tx_total = fake.tx_total;
+	}
+	CHECK(tx_total * 2 >= probe.samples() * 3);
 	tx.stop();
 }
 
@@ -330,7 +344,12 @@ TEST(Lifecycle_Tx_ClearInterpolation,
 	CHECK_EQ(probe.last_requested(), kBlock);
 	REQUIRE(fake.wait_for_tx_samples(kBlock, kTimeout));
 	// passthrough: the device total never exceeds the callback total
-	CHECK(fake.tx_total <= probe.samples());
+	size_t tx_total = 0;
+	{
+		std::lock_guard<std::mutex> lock(fake.mtx);
+		tx_total = fake.tx_total;
+	}
+	CHECK(tx_total <= probe.samples());
 	tx.stop();
 }
 

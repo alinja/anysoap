@@ -237,6 +237,11 @@ int main(int argc, char *argv[])
 	
 		//sdr.stop_tx();
 		tx.stop();
+		const anysoap::StreamStats stats = tx.stats();
+		std::cout << "TX stats: overflows=" << stats.overflows
+			<< " underflows=" << stats.underflows
+			<< " timeouts=" << stats.timeouts
+			<< " errors=" << stats.errors << std::endl;
 		sdr.close();
 	}
 	catch (const std::exception &ex) {

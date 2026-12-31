@@ -39,10 +39,13 @@ struct FakeSdrState {
 	std::vector<int16_t> rx_samples;     // interleaved CS16, preloaded by test
 	size_t rx_pos = 0;                   // in samples
 	size_t rx_max_request = 0;           // largest numElems asked of readStream, in samples
+	size_t rx_read_calls = 0;            // number of readStream calls so far
 	bool rx_tone_enabled = false;        // endless tone instead of the preloaded samples
 	double rx_tone_f = 0.0;              // cycles/sample
 	double rx_tone_amp = 0.0;
 	double rx_tone_phase = 0.0;
+	size_t rx_fail_on_call = 0;          // 1-based readStream call that returns rx_fail_code; 0 = never
+	int rx_fail_code = 0;                // error returned by rx_fail_on_call
 
 	// TX
 	std::vector<int16_t> tx_capture;     // interleaved CS16, first tx_capture_limit samples
@@ -52,7 +55,6 @@ struct FakeSdrState {
 	size_t tx_write_calls = 0;
 	size_t tx_max_write = 0;             // largest single write, in samples
 
-	int rx_ret_override = 0;             // reserved: inject timeout/short/error
 	int tx_ret_override = 0;             // >0: accept at most this many samples per write (partial);
 	                                     // <0: return this error without writing; 0: accept all
 	size_t tx_fail_on_call = 0;          // 1-based write call that returns tx_fail_code; 0 = never

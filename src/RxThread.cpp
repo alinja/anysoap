@@ -2,6 +2,7 @@
 #include <cmath>
 #include <iostream>
 #include <chrono>
+#include <SoapySDR/Constants.h>
 #include <anysoap/RxThread.hpp>
 
 namespace anysoap {
@@ -209,6 +210,18 @@ RxThread::UsableHbBw select_halfband_bw(double total_ratio, int hb_ratio, Usable
 	return hb_bw;
 }
 
+}
+
+void RxCallbackIf::anysoap_rx_error(int code, const char* what)
+{
+	if(code == SOAPY_SDR_TIMEOUT) {
+		return; // quiet by default: timeouts are normal on a quiet device
+	}
+	if(code == 0) {
+		std::cerr << "anysoap RX worker stopped: " << (what ? what : "") << std::endl;
+	} else {
+		std::cerr << "anysoap RX error " << code << ": " << (what ? what : "") << std::endl;
+	}
 }
 
 RxThread::RxThread(size_t block_size) :
@@ -490,10 +503,56 @@ void RxThread::start(Soapy *soapy, RxCallbackIf* cb)
 	if(m_soapy) {
 		throw std::runtime_error("RxThread::start: already started");
 	}
+
+	// Save state so a failed thread creation after activation can be undone completely.
+	const bool old_stop_flag = m_stop_flag.load();
+	const uint64_t old_overflows = m_overflows.load(std::memory_order_relaxed);
+	const uint64_t old_underflows = m_underflows.load(std::memory_order_relaxed);
+	const uint64_t old_timeouts = m_timeouts.load(std::memory_order_relaxed);
+	const uint64_t old_errors = m_errors.load(std::memory_order_relaxed);
+	std::string old_last_error;
+	{
+		std::lock_guard<std::mutex> error_lock(m_mtx_error);
+		old_last_error = m_last_error;
+	}
+
+	// Activation can throw runtime_error; nothing in the thread state has changed yet.
+	soapy->start_rx();
+
 	m_stop_flag = false; // stop() leaves it set, so a restart needs it cleared
 	m_soapy = soapy;
 	m_cb = cb;
-	m_worker = std::thread(&RxThread::worker_function, this);
+	m_overflows.store(0, std::memory_order_relaxed);
+	m_underflows.store(0, std::memory_order_relaxed);
+	m_timeouts.store(0, std::memory_order_relaxed);
+	m_errors.store(0, std::memory_order_relaxed);
+	{
+		std::lock_guard<std::mutex> error_lock(m_mtx_error);
+		m_last_error.clear();
+	}
+	m_running = true;
+	try {
+		m_worker = std::thread(&RxThread::worker_function, this);
+	} catch (...) {
+		// Activation succeeded but the thread could not be created: undo everything.
+		m_running = false;
+		m_soapy = 0;
+		m_cb = 0;
+		m_stop_flag = old_stop_flag;
+		m_overflows.store(old_overflows, std::memory_order_relaxed);
+		m_underflows.store(old_underflows, std::memory_order_relaxed);
+		m_timeouts.store(old_timeouts, std::memory_order_relaxed);
+		m_errors.store(old_errors, std::memory_order_relaxed);
+		{
+			std::lock_guard<std::mutex> error_lock(m_mtx_error);
+			m_last_error.swap(old_last_error);
+		}
+		try {
+			soapy->stop_rx();
+		} catch (...) {
+		}
+		throw;
+	}
 
 	pthread_t handle = m_worker.native_handle();
 	const char* threadName = "anysoap_rx";
@@ -510,25 +569,96 @@ void RxThread::stop()
 		m_soapy = 0;
 		m_cb = 0;
 	}
+	m_running = false;
+}
+
+StreamStats RxThread::stats() const
+{
+	return StreamStats{
+		m_overflows.load(std::memory_order_relaxed),
+		m_underflows.load(std::memory_order_relaxed),
+		m_timeouts.load(std::memory_order_relaxed),
+		m_errors.load(std::memory_order_relaxed),
+	};
+}
+
+bool RxThread::running() const
+{
+	return m_running.load();
+}
+
+std::string RxThread::last_error() const
+{
+	std::lock_guard<std::mutex> lock(m_mtx_error);
+	return m_last_error;
+}
+
+void RxThread::report_error(int code)
+{
+	switch(code) {
+	case SOAPY_SDR_TIMEOUT:
+		m_timeouts.fetch_add(1, std::memory_order_relaxed);
+		break;
+	case SOAPY_SDR_OVERFLOW:
+		m_overflows.fetch_add(1, std::memory_order_relaxed);
+		break;
+	case SOAPY_SDR_UNDERFLOW:
+		m_underflows.fetch_add(1, std::memory_order_relaxed);
+		break;
+	default:
+		m_errors.fetch_add(1, std::memory_order_relaxed);
+		break;
+	}
+
+	const char* what = Soapy::error_string(code);
+	try {
+		m_cb->anysoap_rx_error(code, what);
+	} catch (...) {
+		// A user callback must never escape the worker thread.
+	}
 }
 
 // Entry point of the worker thread. An exception must never leave a thread (it would terminate the
-// process), so failures such as a stream that was not set up, a refused activation or a device closed
-// under the running thread end the worker here. They are reported on stderr, and stop() still joins.
+// process), so failures such as a device closed under the running thread end the worker here.
+// The failure is reported through the callback, running()/last_error() and stop() still joins.
 void RxThread::worker_function()
 {
+	std::string error;
+	bool failed = false;
 	try {
 		worker_loop();
 	}
 	catch (const std::exception& ex) {
-		std::cerr << "RxThread: worker stopped: " << ex.what() << std::endl;
+		failed = true;
+		error = ex.what();
 	}
 	catch (...) {
-		std::cerr << "RxThread: worker stopped: unknown error" << std::endl;
+		failed = true;
+		error = "unknown error";
 	}
 
-	// Leave the stream inactive when the loop ended by an error. Harmless when it already was stopped.
-	m_soapy->stop_rx();
+	if(failed) {
+		{
+			std::lock_guard<std::mutex> lock(m_mtx_error);
+			m_last_error = error;
+		}
+		m_running = false;
+		try {
+			m_cb->anysoap_rx_error(0, error.c_str());
+		} catch (...) {
+			// A user callback must never escape the worker thread.
+		}
+	}
+
+	// Leave the stream inactive. Harmless when it already was stopped.
+	m_running = false;
+	try {
+		if(m_soapy) {
+			m_soapy->stop_rx();
+		}
+	} catch (...) {
+		// Cleanup must never terminate the process or replace the original worker error.
+	}
 }
 
 void RxThread::worker_loop()
@@ -540,8 +670,6 @@ void RxThread::worker_loop()
 	int buf_idx = 1;
 	size_t buf_len;
 
-	m_soapy->start_rx();
-	
 	while(!m_stop_flag) {
 		int ret;
 		int flags = 0;
@@ -556,7 +684,12 @@ void RxThread::worker_loop()
 				m_dec_buffer1[i*2+1] = (int8_t)(buf8[i*2+1] ^ 0x80) << 8;
 			}
 		}
-		if( ret < 0 || (size_t)ret > m_read_block_size) {
+		if(ret < 0) {
+			report_error(ret);
+			continue;
+		}
+		if(static_cast<size_t>(ret) > m_read_block_size) {
+			report_error(SOAPY_SDR_CORRUPTION);
 			continue;
 		}
 		buf_len = static_cast<size_t>(ret);

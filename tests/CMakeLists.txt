@@ -9,6 +9,7 @@ add_executable(anysoap_tests
 	test_lifecycle_soapy.cpp
 	test_lifecycle_rx.cpp
 	test_lifecycle_tx.cpp
+	test_errors.cpp
 	test_usage.cpp
 	test_filter_measure.cpp
 	test_filter_rx_passband.cpp
@@ -48,6 +49,7 @@ endif()
 add_test(NAME anysoap_rx COMMAND anysoap_tests "Rx_*")
 add_test(NAME anysoap_tx COMMAND anysoap_tests "Tx_*")
 add_test(NAME anysoap_lifecycle COMMAND anysoap_tests "Lifecycle_*")
+add_test(NAME anysoap_errors COMMAND anysoap_tests "Error_*")
 add_test(NAME anysoap_usage COMMAND anysoap_tests "Usage_*")
 add_test(NAME anysoap_filter_measure COMMAND anysoap_tests --timeout 120 "Filter_MeasureToneSelfTest")
 add_test(NAME anysoap_filter_measure_sinad COMMAND anysoap_tests --timeout 120 "Filter_MeasureSinadSelfTest")
@@ -71,7 +73,7 @@ add_test(NAME anysoap_bench_filters_poly_interp_smoke
 	COMMAND anysoap_bench_filters --filter poly-interp --ratio 2.0 --block 256 --target-ms 5 --trials 1)
 add_test(NAME anysoap_bench_filters_hb_interp_smoke
 	COMMAND anysoap_bench_filters --filter hb-interp --hb-mode OutFsDiv64_Att70dB --block 256 --target-ms 5 --trials 1)
-set_tests_properties(anysoap_rx anysoap_tx anysoap_lifecycle anysoap_usage anysoap_filter_measure
+set_tests_properties(anysoap_rx anysoap_tx anysoap_lifecycle anysoap_errors anysoap_usage anysoap_filter_measure
 	anysoap_filter_measure_sinad anysoap_filter_measure_spur anysoap_bench_filters_poly_dec_smoke anysoap_bench_filters_hb_dec_smoke
 	anysoap_bench_filters_poly_interp_smoke anysoap_bench_filters_hb_interp_smoke PROPERTIES TIMEOUT 120)
 set_tests_properties(anysoap_filter_rx_passband anysoap_filter_rx_stopband_lower anysoap_filter_rx_stopband_integer anysoap_filter_rx_clipping

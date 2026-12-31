@@ -18,7 +18,10 @@ void FakeSdrState::reset()
 	rx_samples.clear();
 	rx_pos = 0;
 	rx_max_request = 0;
+	rx_read_calls = 0;
 	rx_tone_enabled = false;
+	rx_fail_on_call = 0;
+	rx_fail_code = 0;
 	rx_tone_f = 0.0;
 	rx_tone_amp = 0.0;
 	rx_tone_phase = 0.0;
@@ -28,7 +31,6 @@ void FakeSdrState::reset()
 	tx_pace_after = SIZE_MAX;
 	tx_write_calls = 0;
 	tx_max_write = 0;
-	rx_ret_override = 0;
 	tx_ret_override = 0;
 	tx_fail_on_call = 0;
 	tx_fail_code = 0;
@@ -186,8 +188,14 @@ int FakeSdrDevice::readStream(SoapySDR::Stream*, void* const* buffs, const size_
 	{
 		std::lock_guard<std::mutex> lock(st.mtx);
 		st.rx_max_request = std::max(st.rx_max_request, numElems);
+		st.rx_read_calls++;
 		flags = st.rx_read_flags_out;
 		timeNs = st.rx_read_timeNs_out;
+
+		// Error injection: fail this read call without consuming samples or generating a tone
+		if(st.rx_fail_on_call > 0 && st.rx_read_calls == st.rx_fail_on_call) {
+			return st.rx_fail_code;
+		}
 
 		if(st.rx_tone_enabled) {
 			make_tone(static_cast<int16_t*>(buffs[0]), numElems, st.rx_tone_f, st.rx_tone_amp, st.rx_tone_phase);
