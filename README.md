@@ -62,7 +62,75 @@ rx.start(&sdr, &rxCallBack);
 The Callback object will receive calls in the RX thread. See for example examples/anysoap_radio.cpp for a more complete
 example of how to produce a properly performing setup.
 
-Transmit direction is still wip.
+## API
+
+Samples are interleaved `int16_t` I/Q pairs.  Invalid arguments and configurations throw an exception.
+
+### `anysoap::Soapy`
+
+| Method | Description |
+| --- | --- |
+| `Soapy(const std::string& args = "")` | Open the first matching SoapySDR device, or the one selected by the device string. |
+| `Soapy(SoapySDR::Device* device)` | Take ownership of an already created device; `nullptr` opens nothing. |
+| `locked()` | Return locked access to the underlying `SoapySDR::Device` for configuration calls through `->`. |
+| `setup_rx()`, `setup_rx(SoapySDR::Kwargs)` | Create the RX stream, optionally with stream arguments. |
+| `setup_tx()`, `setup_tx(SoapySDR::Kwargs)` | Create the TX stream, optionally with stream arguments. |
+| `open(const std::string& args = "")`, `open(SoapySDR::Device* device)` | Open a device after construction. |
+| `is_open()` | Return whether a device is currently open. |
+| `close()` | Close the device and release its streams. |
+
+### `anysoap::RxThread`
+
+Filter ratios given as q28 are fixed-point values where `0x10000000` is 1.0 and `0x28000000` is 2.5. RX and TX will happen
+in separate threads and their timing is driven by the sample rate from the device.
+
+| Method | Description |
+| --- | --- |
+| `RxThread(size_t block_size = 1024*16)` | Construct an RX processing thread with the given input block size. |
+| `start(Soapy* soapy, RxCallbackIf* cb)` | Start the RX worker thread and receiving samples to the callback. |
+| `stop()` | Stop the worker thread and wait for it to finish. Configuration is retained and the thread can be restarted. |
+| `set_decimation(double ratio, UsableOBw obw = OutNyq85, OBwSpec spec = Pass02Attn65)` | Configure decimation pipeline automatically for the total ratio and spec. Returns the fractional polyphase ratio in q28 for fine-tuning use. |
+| `set_decimation_hb(int ratio, UsableHbBw bw)` | Configure the halfband chain directly for ratio 1, 2, 4, 8, or 16 and the specified usable bandwidth. |
+| `set_decimation_poly_i(int ratio)` | Configure the integer pre-decimation stage (2..15); 0 or 1 disables it. |
+| `set_decimation_poly(uint32_t ratio_q28)` | Configure the fractional polyphase stage; 0 or 1x (`0x10000000`) disables it. |
+| `tune_decimation(uint32_t ratio_q28)` | Fine-tune the fractional polyphase ratio without rebuilding filters. |
+| `set_compensator(bool dc = true)` | Enable or disable DC/IQ compensation. IQ compensation TODO|
+| `set_frequency_shift(double shift_normalized)` | Apply a frequency shift at the input rate, normalized to the sample rate. |
+| `clear_decimation()` | Release all configured RX processing stages and return to passthrough. |
+
+### `anysoap::RxCallbackIf`
+
+Callbacks run in the worker thread. They should not block for long, and the device and callback objects
+must remain alive until the thread has been stopped.
+
+| Method | Description |
+| --- | --- |
+| `anysoap_rx_callback(int16_t* iq, size_t n, int flags, long long timeNs)` | Called from the RX thread with `n` interleaved I/Q samples. `flags` and `timeNs` are the SoapySDR flags and timestamp of the first input sample in the block; `timeNs` is valid when `SOAPY_SDR_HAS_TIME` is set. |
+
+### `anysoap::TxThread`
+
+TX thread is wip. Expect api to change.
+
+| Method | Description |
+| --- | --- |
+| `TxThread(size_t block_size = 1024*16)` | Construct a TX processing thread with the given max output block size. |
+| `start(Soapy* soapy, TxCallbackIf* cb)` | Start the TX worker thread. The callbacks feed transmit samples to the thread.  |
+| `stop()` | Stop the worker and wait for it to finish. Configuration is retained and the thread can be restarted. |
+| `set_interpolation(double ratio, UsableIBw ibw = InNyq85, IBwSpec spec = Pass02Attn65)` | Configure interpolation pipeline automatically for the total ratio and spec. Returns the fractional polyphase ratio in q28 for fine-tuning use. |
+| `set_interpolation_hb(int hb_ratio)` | Configure the halfband interpolation chain directly as a power-of-two factor; 1 disables it. |
+| `set_interpolation_poly(uint32_t ratio_q28)` | Configure the polyphase interpolation stage directly; 0 or 1x (`0x10000000`) disables it. |
+| `tune_interpolation(uint32_t ratio_q28)` | Fine-tune the polyphase ratio in q28 without rebuilding filters; rejects changes that would overflow the buffers. |
+| `set_frequency_shift(double shift_normalized)` | Apply a frequency shift at the output rate, normalized to the sample rate. |
+| `clear_interpolation()` | Release interpolation stages, reset the ratio to 1.0, and clear modulation/compensation stages. |
+
+### `anysoap::TxCallbackIf`
+
+Callbacks run in the worker thread. They should not block for long, and the device and callback objects
+must remain alive until the thread has been stopped.
+
+| Method | Description |
+| --- | --- |
+| `anysoap_tx_callback(int16_t* iq, size_t n, int& flags, long long& timeNs)` | Called from the TX thread to fill up to `n` interleaved I/Q samples at the callback rate. Returns the number of samples filled; `flags` and `timeNs` are passed to the following write and may set `SOAPY_SDR_HAS_TIME` with a valid timestamp. |
 
 ## Tests
 
@@ -76,12 +144,15 @@ make && ./tests/anysoap_tests
 make && ./tests/anysoap_tests Filter_Rx_Passband_Polyphase Filter_Rx_AliasRejection_Polyphase
 ```
 
+The tests verify passband flatness, alias attenuation on stopband, clipping and snr at different ratios, as well as various usage scenarios.
+
 ## TODO
 
 Add case if you want new features:
 
-* tx interface
 * dc cancel /iq offset
 * multichannel
 * downconversion (frequency translation)
+* guaranteed identical ratio for rx/rx
+* ThreadFifo/splitting processing to multiple threads
 * multiple outputs from single capture?
